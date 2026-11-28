@@ -6,9 +6,9 @@ Tube runs one application through a VPN, and only that application. This file is
 
 - `tube firefox` or `tube ping -c 3 example.com` opens a terminal UI (TUI) with the user's **profiles** (OpenVPN client profiles, `.ovpn`). The user adds, looks at, changes and deletes profiles there, and selects one. Tube connects to it and starts the application.
 - **The TUI stays open while the application runs.** It shows the state of the VPN and how much traffic passes (the Status tab) and what the application prints (the Output tab), and it lets the user give the application another profile or take the network away from it (the Network tab).
-- **All the network of the application goes through the VPN**: TCP, UDP, ICMP and the looking up of names. Nothing else on the machine changes: other programs keep using the machine's network.
+- **All the network of the application goes through the VPN**: TCP, UDP, ICMP and the looking up of names. Nothing else on the machine changes: other programs keep using the machine's network. (On macOS: TCP and UDP, and the names as §19.9 says; §19.12.)
 - **Nothing leaks.** The application has no way to the network but the tunnel. Before the VPN is connected and after it has ended, the application has no network at all.
-- Tube needs no root, no `sudo`, no system service and no installed `openvpn`.
+- On Linux Tube needs no root, no `sudo`, no system service and no installed `openvpn`. On macOS it needs a helper that runs as root, which the user installs once with `sudo tube --install-helper` (D33, §19); it needs no installed `openvpn` there either.
 - When the application has ended, Tube disconnects and exits with the application's exit status (D31). Quitting earlier stops the application.
 - `tube --profile <name> <application>` does the same without a TUI: the application gets the terminal, for scripts and for programs that need the whole terminal.
 
@@ -48,10 +48,19 @@ Tube runs one application through a VPN, and only that application. This file is
 | D30 | `--profile` also takes the path of an `.ovpn` file, written with or without `.ovpn`: the file is added when it is not a profile yet, and the application runs on the user's terminal, without the TUI (§11.1). What the run is missing (the user name, the password, the DNS servers) is asked on the terminal, one after the other, and then whether to save it; `--username`, `--password`, `--dns` and `--save` give the same without a question (§11.2) | the user, 2026-11-25 ("put a flag that will not open a TUI, but add the filename of the ovpn (with or without .ovpn) and start the application and show its output directly ... If username/password and dns missing, then ask them one by one and then ask to save them. And also if the user know that any of these missing, then use a common partner to add them without being interactive, like using a flag"). Chosen while it was built, and told to the user: it is `--profile` and no new option; the names of the options; when the DNS servers are asked for (§11.2); "yes" as the answer of an empty line to the save |
 | D31 | When the application has ended, Tube ends too: the TUI closes by itself, without a key, and Tube exits with the application's status (§13.11). This replaces "stays open until the user quits" of D16 for the time after the application | the user, 2026-11-25 ("when firefox or other application is closed, then close the tube too"). Chosen while it was built, and told to the user: after the TUI closed, the last 20 lines of the application's output and one line of Tube about its end are written on the terminal, so that what a short command printed is not lost with the screen |
 | D32 | Text of the TUI can be copied: the left button, held and moved, selects the text of the screen as a terminal does, and letting it go copies that text to the clipboard (§13.14). Tube gives it to the desktop's own program (`wl-copy`, `xclip`, `xsel`), and asks the terminal when there is none, as it reads the clipboard for D25 | the user, 2026-11-25 ("I want to be able to copy text from tube's TUI"). Chosen while it was built, and told to the user: that it is a drag of the mouse and that it copies when the button is let go, with no key and no menu |
+| D33 | Tube also runs on macOS. There an ordinary user cannot make a utun device and the system has no namespaces, so a helper that runs as root (a LaunchDaemon) makes the device and the firewall rules of each run. The user installs it once with `sudo tube --install-helper` and removes it with `sudo tube --uninstall-helper` (§19.3). This replaces "for Linux" of D2 and "no root" of §1 for macOS only; on Linux nothing changes | the user, 2026-11-29 ("can you make tube work on mac ?"; of the options given, "Admin helper (A)"; then asked whether one application alone goes through the VPN that way, and was told yes, for TCP and UDP, with the limits of §19.12) |
+| D34 | On macOS the application of a run is told apart by a group: it runs with a group of its own (a slot, §19.4), and pf sends the TCP and UDP of that group into the run's utun device (`route-to`), which Tube's pump reads and feeds as on Linux | follows D33. Shown on the development Mac (macOS 27.2) on 2026-11-29: only the TCP and UDP of processes of the group reached the device, the replies that came back through the device reached them, their children kept the group, and other processes were not touched (§19.6) |
+| D35 | On macOS the application is started by a setgid launcher, a copy of `tube` that the helper owns, and never by the helper: it is a process of the user, started by Tube, in the user's login session | a process started by a root daemon of launchd is outside the user's session (no window server, no keychain); chosen in the design |
+| D36 | Tube never runs `sudo` and never asks for the password of the Mac: only the user runs `sudo tube --install-helper`. They are options, not a command `tube helper`, which would be an application called `helper` | CLAUDE.md "No root"; chosen in the design |
+| D37 | On macOS the packets that pf sends into the device still carry the machine's address as their source; Tube's side of the device puts the tunnel's address in its place, and back (§19.7). pf does no address translation | the replies to the machine's address, written into the device, were seen to reach the program on 2026-11-29; pf's translation on the interface of a `route-to` is not shown; chosen in the design |
+| D38 | On macOS every start of the application is checked from inside: the launcher, already in the run's group, sends one packet that Tube must see in the device before the application is started (§19.8). While it runs, the helper checks the rules every second, and when they are gone (pf turned off, the rules removed), it kills the application's processes (§19.10) | on macOS the rules are what keeps the application in the VPN, and something else on the machine can change them; follows §14 ("never outside the VPN"); chosen in the design |
+| D39 | **Proposed, waiting for the user** (§19.14, Q1). The names on macOS: Tube's own Firefox and Thunderbird (D28) look names up through a SOCKS proxy of the run, at the VPN's DNS servers; every application gets `ALL_PROXY` for that proxy; the names of a program that uses the system's resolver anyway are looked up by macOS at the machine's DNS servers, and Tube says so when it starts | macOS looks names up in `mDNSResponder`, a daemon outside the group, which pf cannot tell apart (§19.9) |
+| D40 | **Proposed, waiting for the user** (§19.14, Q2). ICMP on macOS: Tube refuses to start `ping`, `ping6`, `traceroute`, `traceroute6` and `mtr` there, and says why; the ICMP of another program goes out on the machine's network | pf matches a group only for TCP and UDP (§19.6) |
 
 ## 3. Platform and requirements
 
-- **Linux**, x86-64 and arm64. Nothing is written for another system (D2).
+- **Linux**, x86-64 and arm64 (D2), and **macOS**, arm64 and x86-64 (D33): what is different there, and what it needs (the helper, pf), is in §19. It was designed on macOS 27.2; older versions are not tested. Nothing is written for another system.
+- The rest of this section is about Linux.
 - A kernel that lets an ordinary user make user namespaces (`user.max_user_namespaces` above 0; on Debian `kernel.unprivileged_userns_clone=1`; on Ubuntu 24.04 and later `kernel.apparmor_restrict_unprivileged_userns=0` or an AppArmor profile for Tube), and `/dev/net/tun` that the user may open (mode 0666, the default of the distributions).
 - Tube checks both when it starts (§8.8) and says what is missing; it never asks for root.
 - A terminal for the TUI. `--profile` needs none.
@@ -59,7 +68,7 @@ Tube runs one application through a VPN, and only that application. This file is
 
 ## 4. Architecture
 
-Three processes while an application runs:
+Three processes while an application runs (on Linux; macOS has others, §19.2):
 
 ```
 the machine's network                      private namespace (user, network, mount)
@@ -95,8 +104,11 @@ cmd/tube ──► internal/tui ──► internal/app ──► internal/core/.
 | `internal/core/profiles` | The store of profiles: adding (copying), validating, listing, changing, deleting (§6) |
 | `internal/core/vpn` | Connecting a stored profile with gopenvpn-conn; the `Tunnel` and `Network` types that the rest of the core uses (§7). The only package of the core that imports gopenvpn-conn, besides `profiles` (which imports `ovpn` to validate) |
 | `internal/core/vpn/vpntest` | A fake tunnel in memory; with the `tube_server` tag, a real `openvpn` server on the loopback (§16.3) |
-| `internal/core/netlink` | The few rtnetlink requests Tube needs: link up, MTU, addresses, routes (§8.3) |
-| `internal/core/sandbox` | The namespace: the keeper and Tube's side of it, the TUN device, the DNS files, the application (§8) |
+| `internal/core/netlink` | The few rtnetlink requests Tube needs: link up, MTU, addresses, routes (§8.3). Linux only |
+| `internal/core/sandbox` | Where the application runs, with the same API on both systems. Linux: the namespace, the keeper and Tube's side of it, the TUN device, the DNS files, the application (§8). macOS: Tube's side of the helper, the launcher, the utun device and its address rewriting, the probe, the application (§19) |
+| `internal/core/helper` | macOS only: the helper that runs as root: installing and removing it, its socket, the slots, the utun devices, the rules of pf, the watchdog (§19.3 to §19.10). Only `cmd/tube` imports it |
+| `internal/core/helperwire` | The messages between Tube, the launcher and the helper, and the text of the rules of pf made from them (§19.5, §19.6). Plain Go, no OS tag, so it is tested on any system |
+| `internal/core/socks` | The SOCKS5 proxy of a run on macOS, and its resolver, which asks the VPN's DNS servers (§19.9). Plain Go, no OS tag |
 | `internal/core/pump` | Moves IP packets between the TUN device and the tunnel (§9) |
 | `internal/core/session` | One run: a namespace, the application, and the tunnel and pump it has at the moment, with reconnecting, switching and disconnecting (§10) |
 | `internal/core/pty` | A pseudo-terminal: the application's terminal when the TUI shows its output (§8.5) |
@@ -110,7 +122,8 @@ cmd/tube ──► internal/tui ──► internal/app ──► internal/core/.
 2. `internal/tui` imports `internal/app` and, of the core, only `clock` and `sanitize`. Nothing imports `internal/tui` but `cmd/tube`, and nothing imports a UI library but `internal/tui` and `cmd/tube`.
 3. Only `internal/core/vpn` (with the packages below it) and `internal/core/profiles` import `github.com/rm4n0s/gopenvpn-conn/...`, in test files too; nothing imports its `vpnnet`.
 4. Nothing imports the standard library `errors`, and no file but a test calls `fmt.Errorf` (CLAUDE.md "Error handling").
-5. Nothing imports `os/exec` but `internal/core/sandbox` (which starts the keeper and the application), `internal/tui` (the editor, §13.5, and the programs of the clipboard: the one that prints it, §13.13, and the one that takes it, §13.14), test files, and the packages that only tests use (a folder whose name ends with `test`: `vpntest`, `nstest`, ...). Tube never runs `ip`, `unshare`, `openvpn` or a shell.
+5. Nothing imports `os/exec` but `internal/core/sandbox` (which starts the keeper and the application), `internal/tui` (the editor, §13.5, and the programs of the clipboard: the one that prints it, §13.13, and the one that takes it, §13.14), test files, and the packages that only tests use (a folder whose name ends with `test`: `vpntest`, `nstest`, ...), and `internal/core/helper`, which runs only `/sbin/pfctl`, `/sbin/ifconfig`, `/usr/bin/dscl` and `/bin/launchctl`, by those paths, with an environment of its own (§19.3). Tube never runs `ip`, `unshare`, `openvpn`, `sudo` or a shell.
+12. Only `cmd/tube` imports `internal/core/helper`, and every file of it builds only for macOS (`_darwin.go` or `//go:build darwin`). Nothing else checks for, or needs, uid 0.
 6. Every Go file starts with the line `// SPDX-License-Identifier: GPL-2.0-only`.
 7. Every error Tag (the first argument of `errors.New`, `errors.NewErr`, `errors.NewErrf`: a string literal or a Tag constant) is created at one place and is asserted by a test, by its route (`HasRoute("...Tag")`) or by its Tag. `scripts/error-tags.sh --untested` lists the ones that are not; `docs/ERROR-TAGS-UNTESTED.md` is the only list of exceptions, each with its reason.
 8. No file has `import "C"`.
@@ -125,6 +138,7 @@ cmd/tube ──► internal/tui ──► internal/app ──► internal/core/.
 | Configuration | `$TUBE_CONFIG_DIR`, else `$XDG_CONFIG_HOME/tube`, else `~/.config/tube` | `profiles/<id>/meta.json`, `profiles/<id>/files/...`, `profiles/<id>/password` (§6.6) |
 | State | `$TUBE_STATE_DIR`, else `$XDG_STATE_HOME/tube`, else `~/.local/state/tube` | `tube.log`, `tube.log.1`, `state.json`, `firefox-profile/`, `thunderbird-profile/` (§8.7) |
 | Temporary | a new folder under `$XDG_RUNTIME_DIR`, else under `os.TempDir()`, one per run, removed at the end | what the namespace needs (§8.4) |
+| The helper (macOS) | root's folders, made by `--install-helper` and removed by `--uninstall-helper` (§19.3) | the helper's copy of `tube` and the launchers, its LaunchDaemon file, its socket, its settings and its log |
 
 - Every folder Tube makes has mode 0700 and every file mode 0600, whatever the umask. A folder that exists with wider rights is narrowed when Tube first writes into it.
 - A file is written atomically: to a temporary file in the same folder, `fsync`, rename.
@@ -211,6 +225,8 @@ type Network struct {
 - Tube never falls back: when `Dial` fails, the application is not started.
 
 ## 8. The namespace
+
+This section is Linux. On macOS §19 takes its place; what it says of the application (§8.5 to §8.7) holds there too, but for what §19.8 changes.
 
 ### 8.1 Starting the keeper
 
@@ -323,6 +339,9 @@ tube [options]                                      only keep the profiles (the 
                              servers of this run with the profile, without asking
   -q, --quiet                with --profile: write no lines of Tube's own while the
                              application runs
+      --install-helper       macOS, run with sudo: install the helper (§19.3)
+      --uninstall-helper     macOS, run with sudo: remove the helper
+      --helper-status        macOS: whether the helper is installed, its version, the runs it has
       --version              print the version
   -h, --help                 print this help
 ```
@@ -534,7 +553,8 @@ What Tube promises, and where it is kept:
 | No network without the VPN | the device exists only while Tube holds it; the pump is the only thing that moves packets; no fallback (§7, §8.2, §10) | tests that a connection inside fails before the pump runs, after the tunnel ended, and after Tube was killed |
 | The names go to the VPN's DNS | §8.4 | a test resolves a name inside and sees the query on the TUN, to the configured server; with no server, the lookup fails |
 | The application cannot change the namespace's network | it runs in a nested user namespace with no capability over it (§8.5) | a test tries (`RTM_NEWROUTE`) from inside and is refused |
-| No root | nothing needs it; archtest rule 5 keeps `sudo` and helpers out | |
+| No root | Linux: nothing needs it; archtest rule 5 keeps `sudo` and helpers out. macOS: only the helper is root, the user installs it, and it does only what §19.5 lists (§19.12) | |
+| The same on macOS | §19.12 says, for each promise of this table, how macOS keeps it and where it is weaker | §19.13 |
 | Keys and passwords stay private | modes 0700 and 0600 (§5); the password in memory, and in a file of mode 0600 only when the user has it remembered (§6.6); never in a log, an error, a snapshot or on the screen, and so never in what is copied from the screen (§13.14). The value of `--password` is the exception that the user chooses: the list of processes shows it (§17) | tests of the modes; tests that a known secret appears in no log line and no error |
 | Firefox runs inside the VPN also when the user's Firefox is open | a profile of its own (§8.7) | a test of the arguments that a program called `firefox` gets through the real path; that Firefox then is a process of its own was seen by hand (Firefox 160) |
 | Hostile text cannot reach the terminal | `sanitize.Display` (§6.5); search domains checked (§7) | tests with escape sequences in names, remotes and pushed options |
@@ -570,6 +590,10 @@ They drive the model directly: `Update` with key, mouse and window-size messages
 
 A step that says so makes a proof with `scripts/tui-proof.sh`: the real program, isolated, in a private tmux server, gets keys and clicks of the mouse and the screen is saved as text in `docs/implemented-proof-images/`. A proof is looked at, not compared.
 
+### 16.6 Tests on macOS
+
+§19.13.
+
 ## 17. Known limits
 
 - A program that hands its work to a process outside the namespace is not in the VPN (§8.7). The same holds for a program that asks a daemon of the machine over D-Bus or a Unix socket to do network work for it (a download service, a resolver asked over D-Bus by a program that does not use the C library's lookup).
@@ -581,6 +605,7 @@ A step that says so makes a proof with `scripts/tui-proof.sh`: the real program,
 - A password that is given with `--password` is an argument of Tube: while Tube runs, the other users of the machine can read it in the list of processes (`ps`), and the shell may keep it in its history. `--auth-file`, the question on the terminal and the remembered password have neither problem.
 - While the TUI is open, the mouse belongs to it: a drag selects and copies what is on the screen (§13.14), and the terminal's own selection works only while `Shift` is held (§13.12). More lines than the screen shows are copied one screen at a time.
 - Flatpak and Snap applications are not tested.
+- On macOS the limits of §19.12 come on top of these.
 
 ## 18. Milestones
 
@@ -594,3 +619,185 @@ A step that says so makes a proof with `scripts/tui-proof.sh`: the real program,
 | M5 The TUI: the profiles | v0.6.0 | `tube <application>`: the pages of §13.1 to §13.7; selecting a profile connects and runs the application |
 | M6 The TUI: the running application | v0.7.0 | The run screen: the Status, Output and Network tabs (D16, D17, D18) |
 | M7 Release | v0.8.0 | `README.md`, `docs/GUIDE.md`, `docs/SECURITY.md`, the release build, the manual checks listed for the user |
+| M8 macOS | v0.9.0 | §19: the helper, the launcher, the rules of pf, the utun device, the names; `tube firefox` on a Mac with the helper installed; the documents and the release build for macOS |
+
+## 19. macOS
+
+This section is how Tube works on macOS (D33 to D40). What it does not change is as the rest of this file says: the profiles, the VPN connection, the pump, the session, the command line, the TUI. Two decisions in it wait for the user (§19.14); the parts that depend on them say so.
+
+### 19.1 What is different, and why
+
+- An ordinary user cannot make a utun device on macOS (`connect` of the utun control socket fails with "operation not permitted"; seen on 2026-11-29), and macOS has no namespaces. So the network of one application cannot be made private by the user alone: a program that runs as root, the **helper**, makes the device and tells the firewall (pf) which packets go into it (D33).
+- The application is not alone in a network of its own, as on Linux. It runs among the other programs of the machine, and pf picks its packets out by a group that only the application of a run has (D34). Everything of the application that pf cannot pick out by that group is a limit (§19.12).
+
+### 19.2 The processes
+
+```
+                      the user's session                                   root
+┌──────────────────────────────────────────────────────────┐   ┌──────────────────────────────┐
+│ tube                                                     │   │ the helper (LaunchDaemon)    │
+│  TUI, profiles                                           │   │  slots, utun devices,        │
+│  *openvpn.Conn ── UDP/TCP ──► VPN server                 │◄─►│  the rules of pf, watchdog   │
+│        ▲                                                 │   └──────────────┬───────────────┘
+│        │ pump (IP packets)                               │                  │ makes, keeps a
+│        ▼                                                 │                  ▼ descriptor
+│  the utun's descriptor (from the helper) ◄───────────────┼────────────── utunN
+│                                                          │                  ▲ pf: route-to
+│ the application (group _tubeN) ── TCP, UDP ──────────────┼──────────────────┘
+│ tube-socks (group _tubeN): SOCKS5 and names (§19.9) ─────┼──────────────────┘
+└──────────────────────────────────────────────────────────┘
+```
+
+- **Tube**: as on Linux, but instead of a keeper it talks to the helper, and it starts the application itself, through the launcher (§19.8). It holds the device's descriptor and runs the pump.
+- **The helper**: `tube` again, the copy that `--install-helper` made, started by launchd as root, with `tube-helper` as `argv[0]`. It serves every Tube of every user of the machine, one run in one slot (§19.4).
+- **The application** and **tube-socks**: processes of the user whose group is the slot's group. tube-socks is `tube` again with `tube-socks` as `argv[0]` (§19.9; depends on Q1).
+
+### 19.3 The helper: installing and removing
+
+`sudo tube --install-helper` (D36). Tube refuses it without root (`HelperInstallNeedsRoot`, with the command to type) and on another system. It says what it does, line by line, and does, in this order:
+
+1. Checks that `/etc/pf.conf` has `anchor "com.apple/*"` (the only place where the default `pf.conf` lets other rules in). Without it, it refuses and says why (`HelperPfConfNoAnchor`); Tube never changes `/etc/pf.conf`.
+2. Copies the running binary to `/Library/PrivilegedHelperTools/io.github.rm4n0s.tube/tube` (owner root, group wheel, mode 0755, the folder 0755). The helper runs this copy: a later change of the user's own `tube` does not change what runs as root.
+3. Makes 8 groups, `_tube1` to `_tube8` (`/usr/bin/dscl`), with the lowest group ids from 470 up that no group of the machine has, and makes for each a launcher: `launch-<n>` in the same folder, a copy of the binary (an APFS clone) with owner root, group `_tube<n>` and mode 2555 (setgid; no one may write it).
+4. Writes `/Library/Application Support/io.github.rm4n0s.tube/helper.json` (root, 0644): the version, the groups and their ids.
+5. Writes `/Library/LaunchDaemons/io.github.rm4n0s.tube.helper.plist` (root, 0644: the copy as the program, `tube-helper` as its first argument, `RunAtLoad`, `KeepAlive`) and starts it (`/bin/launchctl bootstrap system <plist>`).
+6. Waits up to 10 seconds for the helper's socket and says `hello` (§19.5). It then says that the helper is installed, and its version.
+
+Installing again replaces everything: it is how the helper gets the version of a new Tube (§19.11). It is refused while a run is active (`HelperBusy`), naming the runs.
+
+`sudo tube --uninstall-helper` stops the helper (`launchctl bootout`), which first ends every run as §19.10 says, removes the rules of pf it made and gives back its token of pf, and then removes the files, the folders and the groups of steps 2 to 5. `tube --helper-status` (no root) says whether the helper answers, its version, and how many slots are in use, by which users.
+
+**What the helper is.** The same binary, started as `tube-helper`. It runs only these programs, by their paths, with an empty environment but `PATH=/usr/bin:/bin:/usr/sbin:/sbin`, never a shell (§4.2 rule 5): `/sbin/pfctl` (rules, the token, the status), `/sbin/ifconfig` (the device's addresses and MTU), `/usr/bin/dscl` (the groups, when installing and removing), `/bin/launchctl` (when installing and removing). Its log is `/Library/Logs/io.github.rm4n0s.tube/helper.log` (root, 0644), as §15 says of Tube's, with no secret: the helper is told none.
+
+### 19.4 Slots: the group of a run
+
+A run takes one of the 8 slots, and has its group (`_tube<n>`), its launcher (`launch-<n>`) and its device. The helper gives a free slot to a Tube that opens a run, and it belongs to the user that Tube runs as (the uid of the socket's peer, `LOCAL_PEERCRED`).
+
+- A process gets the slot's group only through its launcher: the setgid bit makes the group of the launcher its effective group, and the launcher makes it the real and the saved one too (`setregid`), so that the application has the slot's group as its only group but for the user's supplementary groups. pf looks at the effective group.
+- The launcher works only for the slot's user and only once per start: it shows the helper a token that Tube gave it (§19.8). Another user, or the same user without Tube, cannot get a process into a slot.
+- A slot is free again only when no process of the machine has its group any more (the helper looks every second, by `kern.proc.all`). So a process that the application left behind keeps its group, and the rules of the slot, until it ends.
+- More than 8 runs at once on the machine: `HelperNoFreeSlot`.
+
+### 19.5 The helper's protocol
+
+The socket is `/var/run/io.github.rm4n0s.tube.sock` (`SOCK_STREAM`, mode 0666: every user may talk to the helper; what they may do is checked). Each message is a 4-byte length (at most 64 KiB) and JSON, as in §8.1; a descriptor goes with its message (`SCM_RIGHTS`). Every message has a deadline of 10 seconds; at most 32 connections at once.
+
+| From | Message | Meaning |
+|---|---|---|
+| Tube | `hello` (Tube's version) | the helper answers `welcome` (its version), or `failed` `HelperOtherVersion` when the versions are not the same |
+| Tube | `open` | take a free slot: the helper makes the device, keeps a descriptor of it, and answers `opened` (slot, group id, the launcher's path, the device's name, a token of 32 random bytes) with another descriptor of the device |
+| Tube | `configure` (a `Network`) | the device gets the tunnel's addresses and MTU (§19.7), and the slot's rules become those of a connected run (§19.6); `configured` or `failed` |
+| launcher | `admit` (slot, token) | `admitted` when the peer is the slot's user, its effective group is the slot's, and the token is the slot's and was not used yet (a new start needs a new token: `token` from Tube gives one); else `failed` `HelperAdmitRefused` |
+| Tube | `token` | a new token for the next start in this slot (tube-socks and the application each need one) |
+| helper | `broken` (reason) | the rules stopped working and the application was killed (§19.10) |
+| Tube | `close` | the run is over; the connection closing means the same |
+
+The helper checks what it is given: a `Network` as §7 does (at most one IPv4 and one IPv6 address, none of them unspecified, loopback, multicast or link-local, and an MTU of 576 to 65535); a slot and a token of the right size. The rules of pf are written from these checked values only, never from text of the client.
+
+### 19.6 The rules of pf
+
+The helper takes a token of pf (`pfctl -E`) while any slot is in use, and gives it back (`pfctl -X <token>`) when none is: pf may have been on or off before, and stays as it was for everything else. Each slot has an anchor of its own, `com.apple/tube.<n>`, and loads it whole each time (`pfctl -a com.apple/tube.<n> -f -`, the rules on its standard input), so that a change is at once. With `G` the slot's group id and `utunK` its device:
+
+A slot that is open and not configured yet, or whose run is over (its processes may still live):
+
+```
+block drop out quick proto { tcp udp } from any to any group G
+```
+
+A configured run (the address `A` is the tunnel's IPv4 address, §19.7):
+
+```
+pass out quick on utunK all
+pass out quick on lo0 proto { tcp udp } from any to any group G tag TUBE_G keep state
+block drop in quick on lo0 proto { tcp udp } from any to any group != G tagged TUBE_G
+pass out quick on ! utunK route-to (utunK A) inet proto { tcp udp } from any to any group G keep state
+block drop out quick proto { tcp udp } from any to any group G
+```
+
+With an IPv6 address `B` from the VPN, a line as the fourth with `inet6` and `(utunK B)` comes after it; without one, the last line drops the group's IPv6 (D10's "every address family the VPN gave").
+
+- The fourth line is what was shown on 2026-11-29 (§2, D34): only the group's TCP and UDP went into the device, and with `keep state` the replies that came back through it reached the program.
+- The loopback lines keep the group's loopback to itself, as on Linux (§8.6): a process of the group reaches a service of the group on `127.0.0.1` (tube-socks, a server that the application started), not one of the machine, and a process outside cannot reach the group's (the reply would be dropped). That a tag stays on a packet from its way out of `lo0` to its way in is **not shown yet**: step 8.1 shows it, or this section is changed to drop the group's loopback but to tube-socks.
+- pf matches a group only for TCP and UDP: its ICMP is not picked out (D40, Q2).
+- A packet of the group to the VPN's own network goes into the device too: the device's address has no route but to itself (§19.7).
+
+### 19.7 The device and the address of the packets
+
+- The helper makes the device (`socket(PF_SYSTEM, SOCK_DGRAM, SYSPROTO_CONTROL)`, `CTLIOCGINFO` of `com.apple.net.utun_control`, `connect` with the unit that the kernel picks; the name by `getsockopt` `UTUN_OPT_IFNAME`). It gives it the tunnel's addresses with itself as the other end (`ifconfig utunK inet A A`, and `inet6 B/128` when there is one), so that the kernel adds no route through the device to anything but those addresses, and the tunnel's MTU. A `configure` after a reconnect or a switch replaces them.
+- Each packet on the device begins with 4 bytes, the address family in network order (2 for IPv4, 30 for IPv6). Tube's side (`sandbox`'s device for macOS) takes them away on reading and puts them in front on writing: the pump gets and gives plain IP packets, as from Linux's TUN device, and does not change.
+- **The source address** (D37). A packet that pf sends into the device keeps the source address that the machine chose, the address of its own interface (`192.168.0.114` in the experiment). Tube's side of the device puts the tunnel's address in its place before the pump gets the packet, and corrects the checksums (IP, TCP, UDP; RFC 1624, without summing the whole packet again). It keeps, for each flow (protocol, local port, remote address and port), the address that it replaced, and writes it back into the destination of the packets that come from the tunnel, and into the packet inside an ICMP error, so that the application's TCP learns the path's MTU. A packet from the tunnel of no known flow is dropped and counted. A flow is forgotten when TCP closed it, or after the times of pf's states (as `pfctl -s timeouts` shows them).
+- The device's side also drops what is neither TCP nor UDP nor an ICMP error for a known flow, and counts it, in both ways.
+- The helper keeps its own descriptor of the device, so that the device lives until the helper has made the slot's rules those of a run that is over (§19.10): a packet that pf sends into a device that nobody reads is dropped, and never goes out another way.
+
+### 19.8 Starting the application: the launcher and the probe
+
+Tube starts the application, with the terminal and the pseudo-terminal of §8.5, as `launch-<n>`, the slot's launcher, with the application's path and arguments as its arguments, and file descriptor 3 a pipe from Tube.
+
+1. The launcher is `tube` with the slot's group as its effective group. `main` looks at that before anything else, before `argv[0]`: a `tube` whose effective group is not its real group is a launcher and does nothing else. The launcher reads no environment variable and no file.
+2. It reads the token and a 16-byte nonce from descriptor 3, connects to the helper and is `admitted`, or ends with status 125.
+3. It makes the slot's group its real and saved group (`setregid`), sends one UDP packet with the nonce to `192.0.2.1` port 9 (TEST-NET-1), and waits on descriptor 3.
+4. Tube's side of the device sees that packet (and drops it): pf sent it into the device, from a process of the slot's group, with the tunnel's address after the rewriting of §19.7. Tube writes "go" on descriptor 3, the launcher closes it and `exec`s the application in its own place: the process that Tube started is the application.
+5. When the packet does not come within 3 seconds, Tube kills the launcher and ends with `MacProbeNotSeen`: the rules of pf are not working (another program's `pf.conf` without the anchor, pf refusing them), and the application is never started outside the VPN (D38).
+
+tube-socks (§19.9) is started the same way, before the application, with `tube` (the user's own binary, `os.Executable`) as the program.
+
+The application gets what §8.5 says: the working folder, the environment with `TUBE=1`, `TUBE_PROFILE` and `MOZ_NO_REMOTE=1` (and `ALL_PROXY`, §19.9), and for Firefox and Thunderbird the profile of §8.7. As there, it is found in `PATH` first; on macOS a name that is not found there is looked for as `/Applications/<Name>.app/Contents/MacOS/<name>` and then in `~/Applications`, `<Name>` being the name with its first letter in upper case (`firefox` is `/Applications/Firefox.app/Contents/MacOS/firefox`). An application started that way is a process of its own, as from Linux's terminal: it does not go through `open` or LaunchServices, which would start it outside the group.
+
+The clipboard of §13.13 and §13.14 is read with `/usr/bin/pbpaste` and written with `/usr/bin/pbcopy` on macOS, with no display to look for.
+
+### 19.9 The names (DNS)
+
+**This waits for the user's answer to Q1 (§19.14). What follows is the proposal (D39).**
+
+On macOS a program that looks a name up the usual way (`getaddrinfo`) asks `mDNSResponder`, a daemon of the machine that is not in the group, and it asks the machine's DNS servers outside the VPN. pf cannot tell those queries from the machine's own. So the names go to the VPN only for programs that ask a proxy for them:
+
+- **tube-socks**, a process of the run's group (§19.8), is a SOCKS5 proxy (`CONNECT` only; with a name or an address) on `127.0.0.1`, on a port that the system chose. The loopback rules of §19.6 let only the group reach it. It looks names up itself, with UDP and then TCP to port 53 of the run's DNS servers (the ones §8.4 says), which go through the tunnel because tube-socks is in the group; `/etc/hosts` first, then the search domains for a name without a dot. Tube tells it the DNS servers over a socket pair, also after a reconnect or a switch. Its connections are in the group too: they go through the tunnel.
+- **Firefox and Thunderbird**, on Tube's own profile (§8.7, D28), get a `user.js` in that profile, written before each start: the SOCKS proxy, `network.proxy.socks_remote_dns` on, `network.proxy.failover_direct` off, `network.dns.disablePrefetch` on, `network.trr.mode` 5 (off), `network.http.http3.enable` off and `media.peerconnection.ice.proxy_only_if_behind_proxy` on. Firefox then looks up no name itself.
+- **Every application** gets `ALL_PROXY=socks5h://127.0.0.1:<port>` (and `all_proxy`): `curl` and other programs that read it use the proxy, and the names with it.
+- A program that ignores the proxy still has all its TCP and UDP in the tunnel, but its names are looked up by macOS outside the VPN. Tube says so when it starts the application: `tube: on macOS the names of programs that do not use the proxy are looked up outside the VPN (§19.9)`, but not for Firefox and Thunderbird on Tube's profile.
+
+### 19.10 When something breaks
+
+- **Tube ends, or is killed.** The helper sees the connection close. It makes the slot's rules those of a run that is over (§19.6): the group has no network from then on. It then closes its descriptor of the device, sends SIGTERM to every process of the group, SIGKILL five seconds later (as the keeper does, §8.1), and frees the slot when none is left.
+- **The helper ends, or is killed.** launchd starts it again. It loads the rules of a run that is over into the anchor of every slot (the rules of pf outlive the helper), stops the processes of every slot's group as above, and takes a new token of pf (a token of the old helper may stay; pf then stays on, which drops nothing). Tube sees its connection close: the application is being stopped, and Tube ends with `HelperLost` (status 125) and says why.
+- **The rules stop working** while an application runs (D38). Every second the helper looks at whether pf is on (`pfctl -s info`) and whether the slot's anchor has its rules (`pfctl -a com.apple/tube.<n> -s rules`). When not, it kills every process of the group at once (SIGKILL), loads the rules again, and sends `broken` to Tube, which ends with `MacRulesGone` (status 125) and says what happened. Between the change and the kill, at most a second, the application may reach the machine's network (§19.12).
+- **The VPN connection ends, is switched or disconnected** (D14, D17, D20): as on Linux. The pump stops, the device stays, its packets are dropped; the rules stay. A `configure` gives the new tunnel's addresses.
+- **The machine sleeps, or changes its network** (Wi-Fi to Ethernet): the rules name no interface but the device and `lo0`, so they still hold; new flows get the new source address, and §19.7 rewrites it the same.
+
+### 19.11 The check at the start
+
+Before the TUI opens (and before `--profile` connects) Tube connects to the helper and says `hello`. When there is no helper: `HelperNotInstalled`, "Tube needs its helper on macOS. Install it once with: sudo tube --install-helper". When its version is another: `HelperOtherVersion`, "The helper is version X; this Tube is Y. Install it again with: sudo tube --install-helper". No free slot: `HelperNoFreeSlot`. These end Tube with status 125, before anything is asked or connected.
+
+### 19.12 The promises on macOS, and the limits
+
+| Promise of §14 | On macOS | Tested by |
+|---|---|---|
+| The packets leave only through the tunnel | the TCP and UDP of the run's group go into the device (§19.6), with the tunnel's address (§19.7); the group's last rule drops everything else of TCP and UDP | the root tests of §19.13 see every packet of a program of the group in the device and none of a program outside |
+| No network without the VPN | a slot's rules before `configure` and after the run drop the group's TCP and UDP; between a loss and a reconnect the device's packets are dropped (§19.10) | root tests before the pump runs, after the tunnel ended, and after Tube was killed |
+| The names go to the VPN's DNS | for programs that use the proxy (§19.9; Q1) | a test resolves a name through tube-socks and sees the query in the device |
+| The application cannot change its network | it is a process of the user: the device and the rules are root's. All its group ids are the slot's, so it cannot take another group as its effective group | a root test: a program of the group tries `setegid` to the user's own group and is refused |
+| Every start is in the VPN | the probe (§19.8) | a root test with the slot's rules removed: the application is not started |
+| No root but the helper | Tube never runs `sudo`; the helper does only what §19.5 lists, only for the slot's user | tests of `admit` with another uid, another group, an old token |
+
+Limits, in addition to §17:
+
+- **Programs that hand their network work to a process that launchd starts** are outside the VPN: such a process is not a child of the application and does not have its group. That is Safari and the other programs built on Apple's WebKit (its network process is an XPC service), Mail, `open`, background downloads (`nsurlsessiond`), and every XPC service. Firefox, Thunderbird, Chrome and its kin, and programs of the command line start their helpers as their own children: those are inside.
+- **ICMP** of the application is not in the VPN (Q2): pf cannot pick it out by the group.
+- **The names** of a program that does not use the proxy are looked up outside the VPN (Q1).
+- **A second, at most**, between an administrator turning pf off (or removing the rules) and the application being killed, in which it may reach the machine's network (§19.10). pf is not turned off by anything but an administrator.
+- **A program that puts its own rules into pf** before Tube's (an anchor whose name sorts before `tube.`, with a `quick` rule that passes everything) takes the group out of the VPN; the probe sees it at every start, but not while the application runs.
+- **The application reaches the VPN only while the machine has a route** for it: the machine chooses where a packet goes before pf sends it into the device. With no IPv6 route of the machine there is no IPv6 through the VPN either.
+- At most **8 runs at once** on the machine; the helper must be **installed again after each new version** of Tube.
+- The release's files are not signed by Apple: macOS marks a downloaded archive, and the user takes the mark away (`xattr -d com.apple.quarantine tube`) or builds with `go install`. `docs/GUIDE.md` says how.
+
+### 19.13 Testing on macOS
+
+- **Without root**, in the ordinary `go test` on any system: the text of the rules of pf (`helperwire`, golden files), the protocol between Tube, the launcher and the helper over socket pairs with a fake of what the helper does to the machine, the device's side (the 4 bytes, the rewriting of addresses and checksums, ICMP errors, flows) over a socket pair, `socks` against a DNS server and a TCP server of the test on `127.0.0.1`, the `user.js` of Firefox, and finding an application in `/Applications` (in a folder of the test).
+- **With root**, tag `tube_mac_root`: `scripts/mac-root.sh` builds the test binaries as the user and runs them with `sudo`, in the Terminal panel, where the user types the password; an agent never types it (CLAUDE.md). The tests install a helper of their own (label `io.github.rm4n0s.tube.test`, groups `_tubetest1` and `_tubetest2`, anchors `com.apple/tubetest.<n>`, its own socket) and remove all of it at the end, also when they fail. They play the VPN on the device, as §16.2 does on Linux, and show the rows of §19.12.
+- **Against a real OpenVPN server**, tag `tube_mac_vm`: the server runs in a Linux virtual machine on the Mac (UTM, on the Mac's private network `192.168.64.0/24`), never on the internet, and the tests run `tube --profile` against it. The process that connects needs macOS's Local Network permission, which is the user's to give.
+- What only a real desktop shows (Firefox on a "what is my address" page, a video, sleep and wake) goes into `docs/MANUAL-CHECKS.md`.
+
+### 19.14 Waiting for the user
+
+- **Q1, the names.** Proposed (D39): the proxy for Tube's Firefox and Thunderbird, `ALL_PROXY` for the others, and a line that says the names of the rest go outside the VPN. Not proposed: (b) taking the system's resolver away from the application (`sandbox-exec`, which Apple marks as old, and which Firefox's own sandbox does not run under), so that a program that does not use the proxy finds no names at all; (c) giving the whole machine Tube's DNS servers while a run lasts, which breaks D2 ("nothing else changes").
+- **Q2, ICMP.** Proposed (D40): Tube refuses to start `ping`, `ping6`, `traceroute`, `traceroute6` and `mtr` on macOS, with `MacNoICMP`, which says why; the ICMP of other programs goes outside the VPN (it is rare in programs that are not those). Not proposed: dropping all ICMP echo of the whole machine while a run lasts.

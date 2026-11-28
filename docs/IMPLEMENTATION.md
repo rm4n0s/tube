@@ -2051,4 +2051,153 @@ scripts/tui-proof.sh docs/implemented-proof-images/6.3-disconnected.txt --config
 - `internal/archtest` gets `TestTheGuideExplainsEveryError`: every sentence that `app.Explain` can return for a Tag of its table has its first five words somewhere in `docs/GUIDE.md` (export the table's sentences from `internal/app` for this test, as `app.Sentences() []string`).
 - Read the three documents once more against the code: every command, key and file name in them exists.
 
-**Finish**: rules 10 to 15. **Last step of M7**: `devVersion` becomes `0.9.0-dev`; tag `v0.8.0` with the message `M7: Release`; push. Then stop and tell the user: every step is done, and what is in `docs/MANUAL-CHECKS.md` waits for them.
+**Finish**: rules 10 to 15. **Last step of M7**: `devVersion` becomes `0.9.0-dev`; tag `v0.8.0` with the message `M7: Release`; push. (Written before M8 was planned; done.)
+
+---
+
+## M8: macOS (v0.9.0)
+
+**Read this before any step of M8.** M8 is done **on the Mac**, not on the Linux machine. It follows SPEC §19 and D33 to D40, which the user reviews before step 8.1 starts; Q1 and Q2 of §19.14 are answered by then, and §19.9 and D39/D40 say the answer. CLAUDE.md "Security" has the one exception to "No root" and how a command that needs root is run: in the Terminal panel, the user types the password, and the agent runs as root only what the step names.
+
+What was shown on the development Mac (macOS 27.2, arm64) on 2026-11-29, with a throwaway Go program run once with `sudo`:
+
+- `connect` of the utun control socket as the user: "operation not permitted". As root: a device (`utun4`), and its descriptor reads and writes packets with the 4-byte family in front.
+- `pfctl -E` gave a token; an anchor `com.apple/tubetest` loaded with `pfctl -a ... -f`; `pfctl -a ... -F all` and `pfctl -X <token>` undid it.
+- With `pass out quick on en1 route-to (utun4 10.66.0.1) inet proto { tcp udp } from any to any group 7777 keep state` and a `block drop out quick ... group 7777` after it: a process started with group 7777 (`syscall.Credential{Uid: 501, Gid: 7777}`) sent its UDP and TCP into the device, with the source address of `en1`; replies written into the device to that address reached it (a UDP answer, a TCP connect that completed); `sh -c curl` kept the group in the child; the same programs with group 20 sent nothing into the device and reached the internet as before.
+
+Not shown yet, and shown in step 8.1: the device with `A A` as its addresses; the tag on `lo0`; a setgid copy and `setregid`; that a process of the group cannot take another effective group; the probe; IPv6.
+
+**The checks on the Mac.** The Linux tests do not run on the Mac (their files build only for Linux). From step 8.2, `scripts/checks.sh` on the Mac runs: `gofmt`, `go vet ./...` and `golangci-lint run` for darwin and (with `GOOS=linux`) for linux, `go test -race ./...`, `CGO_ENABLED=0 go build ./...` and `go test ./...` for darwin and `CGO_ENABLED=0 GOOS=linux go build ./...`, and `scripts/error-tags.sh --untested`. The Linux tests (the namespace, `tube_server`) run in the Linux VM of SPEC §19.13 with `scripts/linux-vm-tests.sh` (step 8.2): cross-built test binaries, run as an ordinary user of the VM, the `tube_server` ones under `scripts/vpn-ns.sh` there. A step of M8 is finished when both pass, and `scripts/mac-root.sh` when the step names it.
+
+### Step 8.1: The proofs on the Mac (ask the user)
+
+**Goal**: what SPEC §19.6 to §19.8 need from macOS and is not shown yet is shown, or the spec is changed where it is not true.
+
+**Read**: SPEC §19.4 to §19.8; this box.
+
+**Files**: `internal/core/helper/proof/` (a `package main`, `//go:build darwin && tube_mac_proof`, used by no other code), `docs/implemented-proof-images/8.1-mac.txt`, `docs/SPEC.md` (only where a proof says otherwise).
+
+**Tasks**
+
+1. One program that, run as root, does each of these, writes what it saw in a report, and undoes everything it made, also when it fails (a deferred cleanup that flushes its anchor, gives back its token, closes its device, and removes the group and the files it made): with a device `utunK` and its address `10.66.0.2 10.66.0.2` (`ifconfig utunK inet A A`):
+   1. the rules of §19.6 for group `G` (a group it makes, `_tubeproof`, removed at the end), with `A`;
+   2. a copy of the program, owner root, group `G`, mode 2555 in a folder it makes under `/Library/PrivilegedHelperTools/io.github.rm4n0s.tube.proof/`, which, started as the user (uid of `SUDO_UID`) with the copy's group as effective group, calls `setregid(G, G)`, then `setegid(SUDO_GID)` (must fail), and then sends UDP and opens TCP as in the experiment;
+   3. the probe of §19.8 (a UDP packet to `192.0.2.1:9`, seen in the device with the source address of `en1`, as a program of Tube rewrites it later);
+   4. on `lo0`: a TCP server of the group and a TCP server of the user without the group; a client of the group reaches the first and not the second; a client without the group does not reach the first;
+   5. a process of the user without the group sends to `10.66.0.3` (an address of the tunnel's network): nothing in the device;
+   6. with an IPv6 address `fd66::2/128` on the device and the rule with `inet6`: the group's IPv6 into the device, when the Mac has an IPv6 route (else the report says that it could not be shown).
+2. Run it: build it as the user (`go build -tags tube_mac_proof -o <temp>/proof ./internal/core/helper/proof`), then **ask the user** to run `sudo <temp>/proof -report docs/implemented-proof-images/8.1-mac.txt` in the Terminal panel (run_in_terminal with the command; the user types the password). Read the report.
+3. Where a proof failed, change SPEC §19 to what works (the loopback fallback of §19.6; the form of the address of §19.7), and say so in the report to the user. If the group, the device or the route-to do not work as the box says, stop and tell the user: the design does not hold.
+
+**Tests**: none (this step is a proof).
+
+**Finish**: rules 11 to 13 (the proof file is the report). No `scripts/checks.sh` needed beyond `gofmt` and `go vet` with the tag.
+
+### Step 8.2: Tube builds on macOS
+
+**Goal**: `GOOS=darwin go build ./...` works; `tube` on a Mac starts and, for a run, ends with `SandboxUnsupported` ("not built yet on macOS"); the session, the app and the TUI build for both systems; the checks run on the Mac.
+
+**Read**: SPEC §4.1, §4.2, §19.2; `internal/core/sandbox`, `internal/core/session`, `internal/core/pty`.
+
+**Files**: `internal/core/sandbox/*` (split into `sandbox.go`, the API with no OS tag, `sandbox_linux.go` and `sandbox_darwin.go`), `internal/core/session/*` (the `//go:build linux` lines go), `internal/core/pty/*` (a `pty_darwin.go`: `posix_openpt` is `/dev/ptmx`, `TIOCPTYGRANT`, `TIOCPTYUNLK`, `TIOCPTYGNAME`), `cmd/tube/*`, `internal/archtest/*` (rules 5 and 12), `scripts/checks.sh`, `scripts/linux-vm-tests.sh`.
+
+**Tasks**
+
+1. Make the API of `sandbox` (`Start`, `Options`, `Sandbox` and its methods, `Check`, `ExitStatus`) a file with no OS tag; what it does on Linux stays in `_linux.go` files; `sandbox_darwin.go` returns `SandboxUnsupported` from `Start` and `Check`.
+2. `session`, `app`, `tui` and `cmd/tube` build on darwin; the keeper's entry in `main` stays Linux-only.
+3. `pty` for darwin, with the same API; its tests run on the Mac.
+4. archtest: rule 5 allows `os/exec` in `internal/core/helper` (only the four paths: a test reads the string literals given to `exec.Command` there); rule 12.
+5. `scripts/checks.sh` runs on darwin as this milestone's box says; `scripts/linux-vm-tests.sh` cross-builds the test binaries for linux/arm64 (`go test -c` per package, `COPYFILE_DISABLE=1` for the tarball), copies them into the VM with the source tree they need, runs them as an ordinary user, and brings the output back. How it talks to the VM: **ask the user** which VM and how (the user's other project drives one through UTM's guest agent).
+
+**Tests**: the old ones pass on both; `TestSandboxIsNotBuiltOnMacOS` (darwin) by its route.
+
+**Finish**: rules 10 to 15.
+
+### Step 8.3: The messages, the rules of pf, the device's rewriting
+
+**Goal**: the plain-Go parts of §19: the protocol's messages, the text of the rules, the device's side (the 4 bytes, the rewriting of addresses, the flows), and the probe's packet, tested on any system.
+
+**Read**: SPEC §19.5 to §19.8.
+
+**Files**: `internal/core/helperwire/{wire.go,rules.go}`, `internal/core/sandbox/rewrite.go` (no OS tag), with tests and golden files.
+
+**Tasks**
+
+1. `helperwire`: the message types of §19.5, `Write(conn, msg, fd)` and `Read(conn) (msg, fd, err)` with the 4-byte length, the 64 KiB limit and `SCM_RIGHTS` (`unix.UnixRights`, `unix.ParseUnixRights`); `CheckNetwork` (§19.5).
+2. `helperwire.Rules(slot Slot, n Network, device string) (filter string)` and `RulesOver(slot)`: the text of §19.6 (with the result of step 8.1).
+3. `sandbox/rewrite.go`: `type Rewriter`, `Out(packet []byte) (keep bool)` and `In(packet []byte) (keep bool)` as §19.7 says, IPv4 and IPv6, TCP and UDP, ICMP and ICMPv6 errors, with counters; the incremental checksum of RFC 1624; flows forgotten as §19.7 says, with `clock.Clock`.
+4. The probe's packet: `ProbePacket(nonce)` to build it (for tests) and `IsProbe(packet, nonce) (src netip.Addr, ok bool)`.
+
+**Tests**: tables of packets built with `packettest` (checksums checked by summing the whole packet), a fragment, a packet from the tunnel with no flow, an ICMP "fragmentation needed"; golden files of the rules; every Tag by its route.
+
+**Finish**: rules 10 to 15.
+
+### Step 8.4: The helper
+
+**Goal**: `sudo tube --install-helper`, `--uninstall-helper` and `--helper-status` work; the helper serves `hello`, `open`, `configure`, `admit`, `token`, `close`, keeps the slots, and does what §19.10 says when something breaks.
+
+**Read**: SPEC §19.3 to §19.6, §19.10, §19.11.
+
+**Files**: `internal/core/helper/*` (darwin), `cmd/tube/*` (the options, `tube-helper`), `scripts/mac-root.sh`, `internal/core/helper/root_test.go` (tag `tube_mac_root`).
+
+**Tasks**
+
+1. `helper.Machine`, an interface of what the helper does to the machine (make a device, set its addresses, load an anchor, take and give back the token of pf, read pf's status, list the processes of a group, signal them); `realMachine` (darwin) and a fake for the tests.
+2. The helper: the socket, the slots of §19.4, the messages of §19.5 (`LOCAL_PEERCRED` through `unix.GetsockoptXucred`), the watchdog and the cleanups of §19.10, its log.
+3. Installing and removing as §19.3, with a `Paths` value so that the root tests install a helper of their own (§19.13).
+4. `scripts/mac-root.sh`: builds the test binaries with `-tags tube_mac_root` as the user, then runs them with `sudo` (the user types the password in the Terminal panel), and leaves nothing behind (it checks that the test label, groups and anchors are gone).
+
+**Tests**: with the fake machine: every message, `admit` refused for another uid, another group, a used token; a slot freed only when its processes are gone; the rules of a run that is over after the connection closed; the kill after the rules went away. Root tests (**ask the user** to run `scripts/mac-root.sh`): install and remove the test helper; a device and its rules for a slot; pf's token given back.
+
+**Finish**: rules 10 to 15, and `scripts/mac-root.sh` passed.
+
+### Step 8.5: A run on macOS
+
+**Goal**: `sandbox` for darwin: Tube opens a slot, gets the device, configures it, starts the application through the launcher after the probe, and the session of §10 works on macOS against a peer that plays the VPN.
+
+**Read**: SPEC §8.5, §10, §19.2, §19.7, §19.8.
+
+**Files**: `internal/core/sandbox/{sandbox_darwin.go,utun_darwin.go,launch_darwin.go}`, `cmd/tube/*` (the launcher first in `main`), `internal/core/sandbox/sandboxtest/*`, root tests.
+
+**Tasks**
+
+1. The device for the pump: the 4 bytes, the `Rewriter` of step 8.3, the probe, `SetReadDeadline`.
+2. The launcher (§19.8), first in `main`: effective group not the real group means launcher.
+3. `Start`, `Configure`, `Run`, `Signal`, `Wait`, `Close` for darwin, with the terminal and the pseudo-terminal of §8.5; `Check` is the `hello` of §19.11.
+4. Finding an application in `/Applications` (§19.8).
+5. D40, when the user chose it: `MacNoICMP`.
+
+**Tests**: root tests that play the VPN on the device (as §16.2): a program of the test sends UDP and TCP and gets answers through the tunnel, with the tunnel's address on the packets in the pump; nothing before `configure`; nothing after the tunnel ended; after Tube was killed the program's packets are dropped and it is stopped; with the slot's anchor flushed by the test the application is killed and Tube ends with `MacRulesGone`; with the anchor flushed before the start, `MacProbeNotSeen` and the application never runs.
+
+**Finish**: rules 10 to 15, and `scripts/mac-root.sh` passed.
+
+### Step 8.6: The names on macOS
+
+**Goal**: what the user chose for Q1 (§19.9). With the proposal: tube-socks, the `user.js` of Tube's Firefox and Thunderbird, `ALL_PROXY`, the line of Tube.
+
+**Read**: SPEC §8.4, §8.7, §19.9.
+
+**Files**: `internal/core/socks/*`, `internal/core/sandbox/*_darwin.go`, `cmd/tube/*` (`tube-socks`), `internal/core/session/*` (the DNS servers to tube-socks after a reconnect or a switch).
+
+**Tasks**: as §19.9 says. The preferences of Firefox are checked in Firefox's source for the version that is current when the step is done (the names and that they still mean what §19.9 says); a difference goes into the spec.
+
+**Tests**: `socks` against a DNS server and a TCP server of the test on `127.0.0.1` (no OS tag); the `user.js`; a root test: a name looked up through tube-socks goes into the device to the run's DNS server.
+
+**Finish**: rules 10 to 15, and `scripts/mac-root.sh` passed.
+
+### Step 8.7: The real server, the documents, the release (last step of M8)
+
+**Goal**: `tube --profile` works on the Mac against a real OpenVPN server in the VM; the documents say how Tube works on macOS; the release build makes the macOS archives.
+
+**Read**: SPEC §19; `README.md`, `docs/GUIDE.md`, `docs/SECURITY.md`, `docs/MANUAL-CHECKS.md`, `scripts/build-release.sh`.
+
+**Files**: `cmd/tube/mac_vm_test.go` (tag `tube_mac_vm`), `README.md`, `docs/GUIDE.md`, `docs/SECURITY.md`, `docs/MANUAL-CHECKS.md`, `scripts/build-release.sh`, `internal/archtest/release_test.go`.
+
+**Tasks**
+
+1. The `tube_mac_vm` tests: the server and the certificates as `vpntest` makes them, run in the VM; `tube --profile test` with a program of the test that reaches the server's tunnel address and nothing else.
+2. The documents: README (macOS in what Tube needs, with the helper), GUIDE ("On macOS": installing the helper, what it does, removing it, Firefox, the limits of §19.12, the quarantine mark), SECURITY (§19.12).
+3. `build-release.sh` also makes `tube-<v>-darwin-arm64.tar.gz` and `-darwin-amd64` (`tar` of macOS: the flags that give fixed times and owners there; `shasum -a 256` where there is no `sha256sum`).
+4. `docs/MANUAL-CHECKS.md`: with the helper installed by the user, `tube firefox` with a real profile: a "what is my address" page shows the VPN's; a video plays; after `x` on the Network tab nothing loads; Safari, open at the same time, shows the machine's address; sleep and wake while Firefox runs.
+
+**Finish**: rules 10 to 15. **Last step of M8**: `devVersion` becomes `0.10.0-dev`; tag `v0.9.0` with the message `M8: macOS`; push. Then stop and tell the user: every step is done, and what is in `docs/MANUAL-CHECKS.md` waits for them.
