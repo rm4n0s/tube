@@ -56,6 +56,7 @@ Tube runs one application through a VPN, and only that application. This file is
 | D38 | On macOS every start of the application is checked from inside: the launcher, already in the run's group, sends one packet that Tube must see in the device before the application is started (§19.8). While it runs, the helper checks the rules every second, and when they are gone (pf turned off, the rules removed), it kills the application's processes (§19.10) | on macOS the rules are what keeps the application in the VPN, and something else on the machine can change them; follows §14 ("never outside the VPN"); chosen in the design |
 | D39 | The names on macOS: Tube's own Firefox and Thunderbird (D28) look names up through a SOCKS proxy of the run, at the VPN's DNS servers; every application gets `ALL_PROXY` for that proxy; the names of a program that uses the system's resolver anyway are looked up by macOS at the machine's DNS servers, and Tube says so when it starts | the user, 2026-11-29, accepted it as proposed ("Accept both"), after being told the other ways (§19.14, Q1). Why: macOS looks names up in `mDNSResponder`, a daemon outside the group, which pf cannot tell apart (§19.9) |
 | D40 | ICMP on macOS: Tube refuses to start `ping`, `ping6`, `traceroute`, `traceroute6` and `mtr` there, and says why; the ICMP of another program goes out on the machine's network | the user, 2026-11-29, accepted it as proposed ("Accept both"; §19.14, Q2). Why: pf matches a group only for TCP and UDP (§19.6) |
+| D41 | On macOS a program of the run's group reaches on loopback only tube-socks, and nothing outside the group reaches tube-socks: pf's rules on `lo0` name the port of tube-socks and match only packets on their way out (§19.6). A server that the application starts on `127.0.0.1` is not reachable, not even by the application (on Linux it is, §8.6) | shown in step 8.1 on 2026-11-29 (`docs/implemented-proof-images/8.1-mac.txt`): on `lo0` a tag of pf does not stay on a packet from its way out to its way in, and `keep state` on `lo0` broke the group's connections to its own servers, so the rules of the design could not keep the group's loopback to itself; the group's outbound rules alone did what this row says |
 
 ## 3. Platform and requirements
 
@@ -623,7 +624,7 @@ A step that says so makes a proof with `scripts/tui-proof.sh`: the real program,
 
 ## 19. macOS
 
-This section is how Tube works on macOS (D33 to D40). What it does not change is as the rest of this file says: the profiles, the VPN connection, the pump, the session, the command line, the TUI. The two questions it had for the user are answered (§19.14).
+This section is how Tube works on macOS (D33 to D41). What it does not change is as the rest of this file says: the profiles, the VPN connection, the pump, the session, the command line, the TUI. The two questions it had for the user are answered (§19.14).
 
 ### 19.1 What is different, and why
 
@@ -686,13 +687,13 @@ The socket is `/var/run/io.github.rm4n0s.tube.sock` (`SOCK_STREAM`, mode 0666: e
 |---|---|---|
 | Tube | `hello` (Tube's version) | the helper answers `welcome` (its version), or `failed` `HelperOtherVersion` when the versions are not the same |
 | Tube | `open` | take a free slot: the helper makes the device, keeps a descriptor of it, and answers `opened` (slot, group id, the launcher's path, the device's name, a token of 32 random bytes) with another descriptor of the device |
-| Tube | `configure` (a `Network`) | the device gets the tunnel's addresses and MTU (§19.7), and the slot's rules become those of a connected run (§19.6); `configured` or `failed` |
+| Tube | `configure` (a `Network`, and the port of tube-socks once it listens) | the device gets the tunnel's addresses and MTU (§19.7), and the slot's rules become those of a connected run (§19.6), with the lines of tube-socks when the port is given; `configured` or `failed`. Tube sends it again once tube-socks listens (§19.8), and after a reconnect or a switch |
 | launcher | `admit` (slot, token) | `admitted` when the peer is the slot's user, its effective group is the slot's, and the token is the slot's and was not used yet (a new start needs a new token: `token` from Tube gives one); else `failed` `HelperAdmitRefused` |
 | Tube | `token` | a new token for the next start in this slot (tube-socks and the application each need one) |
 | helper | `broken` (reason) | the rules stopped working and the application was killed (§19.10) |
 | Tube | `close` | the run is over; the connection closing means the same |
 
-The helper checks what it is given: a `Network` as §7 does (at most one IPv4 and one IPv6 address, none of them unspecified, loopback, multicast or link-local, and an MTU of 576 to 65535); a slot and a token of the right size. The rules of pf are written from these checked values only, never from text of the client.
+The helper checks what it is given: a `Network` as §7 does (at most one IPv4 and one IPv6 address, none of them unspecified, loopback, multicast or link-local, and an MTU of 576 to 65535); a port of 1 to 65535; a slot and a token of the right size. The rules of pf are written from these checked values only, never from text of the client.
 
 ### 19.6 The rules of pf
 
@@ -704,20 +705,24 @@ A slot that is open and not configured yet, or whose run is over (its processes 
 block drop out quick proto { tcp udp } from any to any group G
 ```
 
-A configured run (the address `A` is the tunnel's IPv4 address, §19.7):
+A configured run (the address `A` is the tunnel's IPv4 address, §19.7; `P` the port of tube-socks on `127.0.0.1`, §19.9):
 
 ```
 pass out quick on utunK all
-pass out quick on lo0 proto { tcp udp } from any to any group G tag TUBE_G keep state
-block drop in quick on lo0 proto { tcp udp } from any to any group != G tagged TUBE_G
+block drop out quick on lo0 proto { tcp udp } from any to 127.0.0.1 port P group != G
+pass out quick on lo0 proto { tcp udp } from any to 127.0.0.1 port P group G no state
+pass out quick on lo0 proto { tcp udp } from 127.0.0.1 port P to any group G no state
+block drop out quick on lo0 proto { tcp udp } from any to any group G
 pass out quick on ! utunK route-to (utunK A) inet proto { tcp udp } from any to any group G keep state
 block drop out quick proto { tcp udp } from any to any group G
 ```
 
-With an IPv6 address `B` from the VPN, a line as the fourth with `inet6` and `(utunK B)` comes after it; without one, the last line drops the group's IPv6 (D10's "every address family the VPN gave").
+Until tube-socks listens (the first `configure`, §19.8), the second, third and fourth lines are left out: the group then has no loopback at all. With an IPv6 address `B` from the VPN, a line as the sixth with `inet6` and `(utunK B)` comes after it; without one, the last line drops the group's IPv6 (D10's "every address family the VPN gave").
 
-- The fourth line is what was shown on 2026-11-29 (§2, D34): only the group's TCP and UDP went into the device, and with `keep state` the replies that came back through it reached the program.
-- The loopback lines keep the group's loopback to itself, as on Linux (§8.6): a process of the group reaches a service of the group on `127.0.0.1` (tube-socks, a server that the application started), not one of the machine, and a process outside cannot reach the group's (the reply would be dropped). That a tag stays on a packet from its way out of `lo0` to its way in is **not shown yet**: step 8.1 shows it, or this section is changed to drop the group's loopback but to tube-socks.
+- The sixth line is what was shown on 2026-11-29 (§2, D34) and again in step 8.1, with `A A` as the device's addresses: only the group's TCP and UDP went into the device, and with `keep state` the replies that came back through it reached the program.
+- The loopback lines (D41): the group reaches tube-socks and nothing else on `lo0` (not a service of the machine on `127.0.0.1`, as on Linux, §8.6, and not a server of its own, which on Linux it can), and a program outside the group does not reach tube-socks (the second line) nor any other server of the group (the fifth line drops that server's answer). Every line matches a packet on its way out, where `group` is the sending socket's group, which the experiment showed. Step 8.1 showed these lines doing exactly that, and also why the first design did not: a tag of pf does not stay on a packet of `lo0` from its way out to its way in, and with `keep state` on `lo0` the group did not even reach its own servers (`docs/implemented-proof-images/8.1-mac.txt`, section 4). `group` on a packet's way *in* names the receiving socket's group (shown there too), which cannot tell who sent it.
+- The rules are written back by `pfctl -a ... -s rules` with a rule for each protocol (`proto tcp`, `proto udp`), `group = G`, and lines about ALTQ before them; the watchdog of §19.10 compares with that form.
+- The `inet6` line is **not shown yet**: the development Mac had no IPv6 route in step 8.1.
 - pf matches a group only for TCP and UDP: its ICMP is not picked out (D40, Q2).
 - A packet of the group to the VPN's own network goes into the device too: the device's address has no route but to itself (§19.7).
 
@@ -739,7 +744,7 @@ Tube starts the application, with the terminal and the pseudo-terminal of §8.5,
 4. Tube's side of the device sees that packet (and drops it): pf sent it into the device, from a process of the slot's group, with the tunnel's address after the rewriting of §19.7. Tube writes "go" on descriptor 3, the launcher closes it and `exec`s the application in its own place: the process that Tube started is the application.
 5. When the packet does not come within 3 seconds, Tube kills the launcher and ends with `MacProbeNotSeen`: the rules of pf are not working (another program's `pf.conf` without the anchor, pf refusing them), and the application is never started outside the VPN (D38).
 
-tube-socks (§19.9) is started the same way, before the application, with `tube` (the user's own binary, `os.Executable`) as the program.
+tube-socks (§19.9) is started the same way, before the application, with `tube` (the user's own binary, `os.Executable`) as the program. It listens on `127.0.0.1` on a port that the system chooses and tells Tube the port over its socket pair; Tube sends `configure` again with the port (§19.5), and only then tells tube-socks to take connections and starts the application. Before that the group has no loopback (§19.6), so no connection to tube-socks can be made from anywhere in between.
 
 The application gets what §8.5 says: the working folder, the environment with `TUBE=1`, `TUBE_PROFILE` and `MOZ_NO_REMOTE=1` (and `ALL_PROXY`, §19.9), and for Firefox and Thunderbird the profile of §8.7. As there, it is found in `PATH` first; on macOS a name that is not found there is looked for as `/Applications/<Name>.app/Contents/MacOS/<name>` and then in `~/Applications`, `<Name>` being the name with its first letter in upper case (`firefox` is `/Applications/Firefox.app/Contents/MacOS/firefox`). An application started that way is a process of its own, as from Linux's terminal: it does not go through `open` or LaunchServices, which would start it outside the group.
 
@@ -782,6 +787,7 @@ Before the TUI opens (and before `--profile` connects) Tube connects to the help
 Limits, in addition to §17:
 
 - **Programs that hand their network work to a process that launchd starts** are outside the VPN: such a process is not a child of the application and does not have its group. That is Safari and the other programs built on Apple's WebKit (its network process is an XPC service), Mail, `open`, background downloads (`nsurlsessiond`), and every XPC service. Firefox, Thunderbird, Chrome and its kin, and programs of the command line start their helpers as their own children: those are inside.
+- **The loopback** (D41): a program of the group reaches on `127.0.0.1` only tube-socks, and not a server that the application itself started there (on Linux it can, §8.6). An application that talks to its own processes over TCP on `127.0.0.1` does not work in Tube on macOS; Firefox, Thunderbird and Chrome talk to their children by other means.
 - **ICMP** of the application is not in the VPN (D40): pf cannot pick it out by the group, so Tube refuses `ping`, `ping6`, `traceroute`, `traceroute6` and `mtr` there.
 - **The names** of a program that does not use the proxy are looked up outside the VPN (D39).
 - **A second, at most**, between an administrator turning pf off (or removing the rules) and the application being killed, in which it may reach the machine's network (§19.10). pf is not turned off by anything but an administrator.

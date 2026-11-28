@@ -2057,7 +2057,7 @@ scripts/tui-proof.sh docs/implemented-proof-images/6.3-disconnected.txt --config
 
 ## M8: macOS (v0.9.0)
 
-**Read this before any step of M8.** M8 is done **on the Mac**, not on the Linux machine. It follows SPEC §19 and D33 to D40, which the user reviewed; the two questions of §19.14 were answered on 2026-11-29 ("Accept both": D39 and D40 as proposed). CLAUDE.md "Security" has the one exception to "No root" and how a command that needs root is run: in the Terminal panel, the user types the password, and the agent runs as root only what the step names.
+**Read this before any step of M8.** M8 is done **on the Mac**, not on the Linux machine. It follows SPEC §19 and D33 to D40, which the user reviewed, and D41, which step 8.1 made from its proof; the two questions of §19.14 were answered on 2026-11-29 ("Accept both": D39 and D40 as proposed). CLAUDE.md "Security" has the one exception to "No root" and how a command that needs root is run: in the Terminal panel, the user types the password, and the agent runs as root only what the step names.
 
 What was shown on the development Mac (macOS 27.2, arm64) on 2026-11-29, with a throwaway Go program run once with `sudo`:
 
@@ -2065,7 +2065,7 @@ What was shown on the development Mac (macOS 27.2, arm64) on 2026-11-29, with a 
 - `pfctl -E` gave a token; an anchor `com.apple/tubetest` loaded with `pfctl -a ... -f`; `pfctl -a ... -F all` and `pfctl -X <token>` undid it.
 - With `pass out quick on en1 route-to (utun4 10.66.0.1) inet proto { tcp udp } from any to any group 7777 keep state` and a `block drop out quick ... group 7777` after it: a process started with group 7777 (`syscall.Credential{Uid: 501, Gid: 7777}`) sent its UDP and TCP into the device, with the source address of `en1`; replies written into the device to that address reached it (a UDP answer, a TCP connect that completed); `sh -c curl` kept the group in the child; the same programs with group 20 sent nothing into the device and reached the internet as before.
 
-Not shown yet, and shown in step 8.1: the device with `A A` as its addresses; the tag on `lo0`; a setgid copy and `setregid`; that a process of the group cannot take another effective group; the probe; IPv6.
+Not shown yet, and shown in step 8.1: the device with `A A` as its addresses; the tag on `lo0`; a setgid copy and `setregid`; that a process of the group cannot take another effective group; the probe; IPv6. (Step 8.1 showed all of them but the tag, which does not stay on a packet of `lo0`, and IPv6, for which the Mac had no route: SPEC §19.6 and D41 now keep the group's loopback to tube-socks with outbound rules only.)
 
 **The checks on the Mac.** The Linux tests do not run on the Mac (their files build only for Linux). From step 8.2, `scripts/checks.sh` on the Mac runs: `gofmt`, `go vet ./...` and `golangci-lint run` for darwin and (with `GOOS=linux`) for linux, `go test -race ./...`, `CGO_ENABLED=0 go build ./...` and `go test ./...` for darwin and `CGO_ENABLED=0 GOOS=linux go build ./...`, and `scripts/error-tags.sh --untested`. The Linux tests (the namespace, `tube_server`) run in the Linux VM of SPEC §19.13 with `scripts/linux-vm-tests.sh` (step 8.2): cross-built test binaries, run as an ordinary user of the VM, the `tube_server` ones under `scripts/vpn-ns.sh` there. A step of M8 is finished when both pass, and `scripts/mac-root.sh` when the step names it.
 
@@ -2124,7 +2124,7 @@ Not shown yet, and shown in step 8.1: the device with `A A` as its addresses; th
 **Tasks**
 
 1. `helperwire`: the message types of §19.5, `Write(conn, msg, fd)` and `Read(conn) (msg, fd, err)` with the 4-byte length, the 64 KiB limit and `SCM_RIGHTS` (`unix.UnixRights`, `unix.ParseUnixRights`); `CheckNetwork` (§19.5).
-2. `helperwire.Rules(slot Slot, n Network, device string) (filter string)` and `RulesOver(slot)`: the text of §19.6 (with the result of step 8.1).
+2. `helperwire.Rules(slot Slot, n Network, device string, socksPort uint16) (filter string)` (no loopback lines but the drop while `socksPort` is 0) and `RulesOver(slot)`: the text of §19.6 (with the result of step 8.1, D41).
 3. `sandbox/rewrite.go`: `type Rewriter`, `Out(packet []byte) (keep bool)` and `In(packet []byte) (keep bool)` as §19.7 says, IPv4 and IPv6, TCP and UDP, ICMP and ICMPv6 errors, with counters; the incremental checksum of RFC 1624; flows forgotten as §19.7 says, with `clock.Clock`.
 4. The probe's packet: `ProbePacket(nonce)` to build it (for tests) and `IsProbe(packet, nonce) (src netip.Addr, ok bool)`.
 

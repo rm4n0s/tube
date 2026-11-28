@@ -1,0 +1,224 @@
+Step 8.1: the proofs on the Mac
+date: 2026-11-29T01:27:37+02:00
+macOS: 27.2 (arm64)
+user: uid 501 gid 20
+
+== Setting up
+made the group _tubeproof, gid 470
+made utun4: ifconfig utun4 inet 10.66.0.2 10.66.0.2 mtu 1400 up
+  utun4: flags=8051<UP,POINTOPOINT,RUNNING,MULTICAST> mtu 1400
+  	inet 10.66.0.2 --> 10.66.0.2 netmask 0xff000000
+  	nd6 options=201<PERFORMNUD,DAD>
+  [PASS] the device has no route but to its own address
+         routes through utun4:
+         10.66.0.2 10.66.0.2 UH utun4
+pfctl -E: token 17715881205304853280
+made /Library/PrivilegedHelperTools (it did not exist)
+  [PASS] the launcher is root:_tubeproof, mode 2555
+         an APFS clone (clonefile)
+         -r-xr-sr-x@ 1 root  _tubeproof  4343618 Nov 29 01:15 /Library/PrivilegedHelperTools/io.github.rm4n0s.tube.proof/launch
+
+== 0. The rules of a slot that is not configured (§19.6, the first form)
+pfctl -a com.apple/tube.proof -f - with:
+  block drop out quick proto { tcp udp } from any to any group 470
+  [PASS] UDP of the group while the slot is not configured
+         group 470: no answer (read udp 192.168.0.114:59533->203.0.113.5:9999: i/o timeout), local address 192.168.0.114:59533, egid 470 (exit status 1)
+         packets in utun4: 0
+
+== 1. The rules of a configured run (§19.6), with the device's address 10.66.0.2 10.66.0.2
+pfctl -a com.apple/tube.proof -f - with:
+  pass out quick on utun4 all
+  pass out quick on lo0 proto { tcp udp } from any to any group 470 tag TUBE_470 keep state
+  block drop in quick on lo0 proto { tcp udp } from any to any group != 470 tagged TUBE_470
+  pass out quick on ! utun4 route-to (utun4 10.66.0.2) inet proto { tcp udp } from any to any group 470 keep state
+  block drop out quick proto { tcp udp } from any to any group 470
+  [PASS] UDP of the group goes into the device and is answered
+         group 470: answer "from the tunnel", local address 192.168.0.114:50964, egid 470
+         packets in utun4: 1
+           IPv4 UDP 192.168.0.114:50964 -> 203.0.113.5:9999 data "hello"
+  [PASS] TCP of the group goes into the device and connects
+         group 470: connected from 192.168.0.114:55681, egid 470
+         packets in utun4: 3
+           IPv4 TCP 192.168.0.114:55681 -> 198.51.100.7:80 flags 0xc2
+           IPv4 TCP 192.168.0.114:55681 -> 198.51.100.7:80 flags 0x10
+           IPv4 TCP 192.168.0.114:55681 -> 198.51.100.7:80 flags 0x11
+  [PASS] UDP without the group does not go into the device
+         group 20: no answer (read udp 192.168.0.114:49845->203.0.113.5:9999: i/o timeout), local address 192.168.0.114:49845, egid 20 (exit status 1)
+         packets in utun4: 0
+  [PASS] TCP without the group does not go into the device
+         group 20: connect: dial tcp 198.51.100.7:80: i/o timeout (exit status 1)
+         packets in utun4: 0
+  [PASS] a child of a child of the group (sh -c) keeps the group
+         group 470: answer "from the tunnel", local address 192.168.0.114:64247, egid 470
+         packets in utun4: 1
+           IPv4 UDP 192.168.0.114:64247 -> 203.0.113.5:9999 data "hello"
+
+== 2 and 3. The setgid launcher, setregid, and the probe (§19.8)
+  the launcher, started as uid 501 gid 20 (its output):
+    start: rgid 20 egid 470
+    setregid: ok, rgid 470 egid 470
+    setegid: refused (operation not permitted), egid 470
+    setgid: refused (operation not permitted), egid 470
+    setregid back: refused (operation not permitted), egid 470
+    child: 470 470
+    probe: sent from 192.168.0.114:53793
+    udp: answer "from the tunnel", local address 192.168.0.114:63914, egid 470
+    tcp: connected from 192.168.0.114:55685, egid 470
+  [PASS] the copy starts with the group as its effective group, the user's as its real one
+         start: rgid 20 egid 470
+  [PASS] setregid(G, G) makes the group its real and effective group
+         setregid: ok, rgid 470 egid 470
+  [PASS] setegid(SUDO_GID) fails after it
+         setegid: refused (operation not permitted), egid 470
+  [PASS] setgid(SUDO_GID) fails after it
+         setgid: refused (operation not permitted), egid 470
+  [PASS] setregid(SUDO_GID, SUDO_GID) fails after it
+         setregid back: refused (operation not permitted), egid 470
+  [PASS] a program it starts (id) has the group as real and effective group
+         child: 470 470
+  [PASS] its UDP goes through the device and is answered
+         udp: answer "from the tunnel", local address 192.168.0.114:63914, egid 470
+  [PASS] its TCP goes through the device and connects
+         tcp: connected from 192.168.0.114:55685, egid 470
+  [PASS] the probe (UDP to 192.0.2.1:9 with the nonce) is seen in the device, with the machine's source address
+         IPv4 UDP 192.168.0.114:53793 -> 192.0.2.1:9 data "tube-probe 5aa83ae3ccb1c845100a50c4e88cf8ed"
+         the machine's own address (route to 192.0.2.1): 192.168.0.114
+         all packets in utun4 during the launcher:
+           IPv4 UDP 192.168.0.114:53793 -> 192.0.2.1:9 data "tube-probe 5aa83ae3ccb1c845100a50c4e88cf8ed"
+           IPv4 UDP 192.168.0.114:63914 -> 203.0.113.5:9999 data "hello"
+           IPv4 TCP 192.168.0.114:55685 -> 198.51.100.7:80 flags 0xc2
+           IPv4 TCP 192.168.0.114:55685 -> 198.51.100.7:80 flags 0x10
+           IPv4 TCP 192.168.0.114:55685 -> 198.51.100.7:80 flags 0x11
+
+== 4. The loopback (§19.6): which rules keep the group's loopback to itself
+  servers on 127.0.0.1 (TCP and UDP on each port): S 55686 and G2 55687 of the group, U 55688 of the user
+
+  -- A. The rules of §19.6 as written (tag, keep state on lo0)
+     (the first run: does it keep the group's loopback to itself?)
+pfctl -a com.apple/tube.proof -f - with:
+  pass out quick on lo0 proto { tcp udp } from any to any group 470 tag TUBE_470 keep state
+  block drop in quick on lo0 proto { tcp udp } from any to any group != 470 tagged TUBE_470
+  pass out quick on ! utun4 route-to (utun4 10.66.0.2) inet proto { tcp udp } from any to any group 470 keep state
+  block drop out quick proto { tcp udp } from any to any group 470
+     TCP group -> S (tube-socks: a server of the group)   NOT as wanted blocked: connect: dial tcp 127.0.0.1:55686: i/o timeout (exit status 1)
+     TCP group -> G2 (another server of the group)        NOT as wanted blocked: connect: dial tcp 127.0.0.1:55687: i/o timeout (exit status 1)
+     TCP group -> U (a server of the user)                NOT as wanted made: connected from 127.0.0.1:55692, egid 470, read "hello from egid 20"
+     TCP user  -> S                                       as wanted     blocked: connect: dial tcp 127.0.0.1:55686: i/o timeout (exit status 1)
+     TCP user  -> G2                                      as wanted     blocked: connect: dial tcp 127.0.0.1:55687: i/o timeout (exit status 1)
+     TCP user  -> U                                       as wanted     made: connected from 127.0.0.1:55695, egid 20, read "hello from egid 20"
+     UDP group -> S                                       as wanted     made: answer "udp hello"
+     UDP group -> U                                       NOT as wanted made: answer "udp hello"
+     UDP user  -> S                                       NOT as wanted made: answer "udp hello"
+     UDP user  -> G2                                      NOT as wanted made: answer "udp hello"
+     => not all as wanted
+
+  -- B. The same with no state on lo0
+     (does the tag stay on a packet from out of lo0 to in, when no state is kept?)
+pfctl -a com.apple/tube.proof -f - with:
+  pass out quick on lo0 proto { tcp udp } from any to any group 470 tag TUBE_470 no state
+  block drop in quick on lo0 proto { tcp udp } from any to any group != 470 tagged TUBE_470
+  pass out quick on ! utun4 route-to (utun4 10.66.0.2) inet proto { tcp udp } from any to any group 470 keep state
+  block drop out quick proto { tcp udp } from any to any group 470
+     TCP group -> S (tube-socks: a server of the group)   as wanted     made: connected from 127.0.0.1:55696, egid 470, read "hello from egid 470"
+     TCP group -> G2 (another server of the group)        as wanted     made: connected from 127.0.0.1:55697, egid 470, read "hello from egid 470"
+     TCP group -> U (a server of the user)                NOT as wanted made: connected from 127.0.0.1:55698, egid 470, read "hello from egid 20"
+     TCP user  -> S                                       NOT as wanted made: connected from 127.0.0.1:55699, egid 20, read "hello from egid 470"
+     TCP user  -> G2                                      NOT as wanted made: connected from 127.0.0.1:55700, egid 20, read "hello from egid 470"
+     TCP user  -> U                                       as wanted     made: connected from 127.0.0.1:55701, egid 20, read "hello from egid 20"
+     UDP group -> S                                       as wanted     made: answer "udp hello"
+     UDP group -> U                                       NOT as wanted made: answer "udp hello"
+     UDP user  -> S                                       NOT as wanted made: answer "udp hello"
+     UDP user  -> G2                                      NOT as wanted made: answer "udp hello"
+     => not all as wanted
+
+  -- C. Inbound group, by port (no other rule)
+     (does `group` on an inbound packet of lo0 name the receiving socket's group? (want: U refused for all, S and G2 open for all))
+pfctl -a com.apple/tube.proof -f - with:
+  block drop in quick on lo0 proto { tcp udp } from any to 127.0.0.1 port { 55686 55687 55688 } group != 470
+     TCP group -> S (tube-socks: a server of the group)   as wanted     made: connected from 127.0.0.1:55702, egid 470, read "hello from egid 470"
+     TCP group -> G2 (another server of the group)        as wanted     made: connected from 127.0.0.1:55703, egid 470, read "hello from egid 470"
+     TCP group -> U (a server of the user)                as wanted     blocked: connect: dial tcp 127.0.0.1:55688: i/o timeout (exit status 1)
+     TCP user  -> S                                       as wanted     made: connected from 127.0.0.1:55705, egid 20, read "hello from egid 470"
+     TCP user  -> G2                                      as wanted     made: connected from 127.0.0.1:55706, egid 20, read "hello from egid 470"
+     TCP user  -> U                                       as wanted     blocked: connect: dial tcp 127.0.0.1:55688: i/o timeout (exit status 1)
+     UDP group -> S                                       as wanted     made: answer "udp hello"
+     UDP group -> U                                       as wanted     blocked: no answer (read udp 127.0.0.1:63042->127.0.0.1:55688: i/o timeout), local address 127.0.0.1:63042, egid 470 (exit status 1)
+     UDP user  -> S                                       as wanted     made: answer "udp hello"
+     UDP user  -> G2                                      as wanted     made: answer "udp hello"
+     => all as wanted
+
+  -- D. The group reaches tube-socks only, outbound rules only (the fallback of §19.6)
+     (only outbound matching, which the experiment showed; no tag, no state on lo0)
+pfctl -a com.apple/tube.proof -f - with:
+  block drop out quick on lo0 proto { tcp udp } from any to 127.0.0.1 port 55686 group != 470
+  pass out quick on lo0 proto { tcp udp } from any to 127.0.0.1 port 55686 group 470 no state
+  pass out quick on lo0 proto { tcp udp } from 127.0.0.1 port 55686 to any group 470 no state
+  block drop out quick on lo0 proto { tcp udp } from any to any group 470
+  pass out quick on ! utun4 route-to (utun4 10.66.0.2) inet proto { tcp udp } from any to any group 470 keep state
+  block drop out quick proto { tcp udp } from any to any group 470
+  [PASS] TCP group -> S (tube-socks: a server of the group): made
+         made: connected from 127.0.0.1:55708, egid 470, read "hello from egid 470"
+  [PASS] TCP group -> G2 (another server of the group): blocked
+         blocked: connect: dial tcp 127.0.0.1:55687: i/o timeout (exit status 1)
+  [PASS] TCP group -> U (a server of the user): blocked
+         blocked: connect: dial tcp 127.0.0.1:55688: i/o timeout (exit status 1)
+  [PASS] TCP user  -> S: blocked
+         blocked: connect: dial tcp 127.0.0.1:55686: i/o timeout (exit status 1)
+  [PASS] TCP user  -> G2: blocked
+         blocked: connect: dial tcp 127.0.0.1:55687: i/o timeout (exit status 1)
+  [PASS] TCP user  -> U: made
+         made: connected from 127.0.0.1:55713, egid 20, read "hello from egid 20"
+  [PASS] UDP group -> S: made
+         made: answer "udp hello"
+  [PASS] UDP group -> U: blocked
+         blocked: no answer (read udp 127.0.0.1:65501->127.0.0.1:55688: i/o timeout), local address 127.0.0.1:65501, egid 470 (exit status 1)
+  [PASS] UDP user  -> S: blocked
+         blocked: no answer (read udp 127.0.0.1:60016->127.0.0.1:55686: i/o timeout), local address 127.0.0.1:60016, egid 20 (exit status 1)
+  [PASS] UDP user  -> G2: blocked
+         blocked: no answer (read udp 127.0.0.1:60152->127.0.0.1:55687: i/o timeout), local address 127.0.0.1:60152, egid 20 (exit status 1)
+pfctl -a com.apple/tube.proof -f - with:
+  pass out quick on utun4 all
+  pass out quick on lo0 proto { tcp udp } from any to any group 470 tag TUBE_470 keep state
+  block drop in quick on lo0 proto { tcp udp } from any to any group != 470 tagged TUBE_470
+  pass out quick on ! utun4 route-to (utun4 10.66.0.2) inet proto { tcp udp } from any to any group 470 keep state
+  block drop out quick proto { tcp udp } from any to any group 470
+
+== 5. The tunnel's network without the group (§19.7, `inet A A`)
+  [PASS] UDP without the group to 10.66.0.3:9999 does not go into the device
+         group 20: no answer (read udp 192.168.0.114:61768->10.66.0.3:9999: i/o timeout), local address 192.168.0.114:61768, egid 20 (exit status 1)
+         packets in utun4: 0
+  [PASS] UDP of the group to 10.66.0.3:9999 goes into the device
+         group 470: answer "from the tunnel", local address 192.168.0.114:54938, egid 470
+         packets in utun4: 1
+           IPv4 UDP 192.168.0.114:54938 -> 10.66.0.3:9999 data "hello"
+
+== 6. IPv6 (fd66::2/128 on the device, the inet6 line)
+  the Mac has no IPv6 default route; IPv6 could not be shown
+  route -n get -inet6 default: route: writing to routing socket: not in table
+
+== 7. The rules of a run that is over (§19.10), loaded over the run's
+pfctl -a com.apple/tube.proof -f - with:
+  block drop out quick proto { tcp udp } from any to any group 470
+  [PASS] UDP of the group after the run is over
+         group 470: no answer (read udp 192.168.0.114:64382->203.0.113.5:9999: i/o timeout), local address 192.168.0.114:64382, egid 470 (exit status 1)
+         packets in utun4: 0
+  [PASS] UDP without the group after the run is over
+         group 20: no answer (read udp 192.168.0.114:51884->203.0.113.5:9999: i/o timeout), local address 192.168.0.114:51884, egid 20 (exit status 1)
+         packets in utun4: 0
+
+== What the watchdog of §19.10 reads
+  [PASS] pfctl -s info says pf is enabled while the token is held
+         No ALTQ support in kernel
+  [PASS] pfctl -a com.apple/tube.proof -s rules shows the loaded rules
+         block drop out quick proto tcp all group = 470
+         block drop out quick proto udp all group = 470
+
+== Cleaning up
+  [PASS] the group is gone
+  [PASS] /Library/PrivilegedHelperTools/io.github.rm4n0s.tube.proof is gone
+  [PASS] /Library/PrivilegedHelperTools (made by this run) is gone
+  [PASS] the anchor is empty
+  [PASS] utun4 is gone
+the pf token was given back: true
+
+38 checks passed, 0 failed
