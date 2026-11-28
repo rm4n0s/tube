@@ -54,8 +54,8 @@ Tube runs one application through a VPN, and only that application. This file is
 | D36 | Tube never runs `sudo` and never asks for the password of the Mac: only the user runs `sudo tube --install-helper`. They are options, not a command `tube helper`, which would be an application called `helper` | CLAUDE.md "No root"; chosen in the design |
 | D37 | On macOS the packets that pf sends into the device still carry the machine's address as their source; Tube's side of the device puts the tunnel's address in its place, and back (§19.7). pf does no address translation | the replies to the machine's address, written into the device, were seen to reach the program on 2026-11-29; pf's translation on the interface of a `route-to` is not shown; chosen in the design |
 | D38 | On macOS every start of the application is checked from inside: the launcher, already in the run's group, sends one packet that Tube must see in the device before the application is started (§19.8). While it runs, the helper checks the rules every second, and when they are gone (pf turned off, the rules removed), it kills the application's processes (§19.10) | on macOS the rules are what keeps the application in the VPN, and something else on the machine can change them; follows §14 ("never outside the VPN"); chosen in the design |
-| D39 | **Proposed, waiting for the user** (§19.14, Q1). The names on macOS: Tube's own Firefox and Thunderbird (D28) look names up through a SOCKS proxy of the run, at the VPN's DNS servers; every application gets `ALL_PROXY` for that proxy; the names of a program that uses the system's resolver anyway are looked up by macOS at the machine's DNS servers, and Tube says so when it starts | macOS looks names up in `mDNSResponder`, a daemon outside the group, which pf cannot tell apart (§19.9) |
-| D40 | **Proposed, waiting for the user** (§19.14, Q2). ICMP on macOS: Tube refuses to start `ping`, `ping6`, `traceroute`, `traceroute6` and `mtr` there, and says why; the ICMP of another program goes out on the machine's network | pf matches a group only for TCP and UDP (§19.6) |
+| D39 | The names on macOS: Tube's own Firefox and Thunderbird (D28) look names up through a SOCKS proxy of the run, at the VPN's DNS servers; every application gets `ALL_PROXY` for that proxy; the names of a program that uses the system's resolver anyway are looked up by macOS at the machine's DNS servers, and Tube says so when it starts | the user, 2026-11-29, accepted it as proposed ("Accept both"), after being told the other ways (§19.14, Q1). Why: macOS looks names up in `mDNSResponder`, a daemon outside the group, which pf cannot tell apart (§19.9) |
+| D40 | ICMP on macOS: Tube refuses to start `ping`, `ping6`, `traceroute`, `traceroute6` and `mtr` there, and says why; the ICMP of another program goes out on the machine's network | the user, 2026-11-29, accepted it as proposed ("Accept both"; §19.14, Q2). Why: pf matches a group only for TCP and UDP (§19.6) |
 
 ## 3. Platform and requirements
 
@@ -623,7 +623,7 @@ A step that says so makes a proof with `scripts/tui-proof.sh`: the real program,
 
 ## 19. macOS
 
-This section is how Tube works on macOS (D33 to D40). What it does not change is as the rest of this file says: the profiles, the VPN connection, the pump, the session, the command line, the TUI. Two decisions in it wait for the user (§19.14); the parts that depend on them say so.
+This section is how Tube works on macOS (D33 to D40). What it does not change is as the rest of this file says: the profiles, the VPN connection, the pump, the session, the command line, the TUI. The two questions it had for the user are answered (§19.14).
 
 ### 19.1 What is different, and why
 
@@ -650,7 +650,7 @@ This section is how Tube works on macOS (D33 to D40). What it does not change is
 
 - **Tube**: as on Linux, but instead of a keeper it talks to the helper, and it starts the application itself, through the launcher (§19.8). It holds the device's descriptor and runs the pump.
 - **The helper**: `tube` again, the copy that `--install-helper` made, started by launchd as root, with `tube-helper` as `argv[0]`. It serves every Tube of every user of the machine, one run in one slot (§19.4).
-- **The application** and **tube-socks**: processes of the user whose group is the slot's group. tube-socks is `tube` again with `tube-socks` as `argv[0]` (§19.9; depends on Q1).
+- **The application** and **tube-socks**: processes of the user whose group is the slot's group. tube-socks is `tube` again with `tube-socks` as `argv[0]` (§19.9, D39).
 
 ### 19.3 The helper: installing and removing
 
@@ -747,7 +747,7 @@ The clipboard of §13.13 and §13.14 is read with `/usr/bin/pbpaste` and written
 
 ### 19.9 The names (DNS)
 
-**This waits for the user's answer to Q1 (§19.14). What follows is the proposal (D39).**
+The user accepted this as proposed (D39, §19.14).
 
 On macOS a program that looks a name up the usual way (`getaddrinfo`) asks `mDNSResponder`, a daemon of the machine that is not in the group, and it asks the machine's DNS servers outside the VPN. pf cannot tell those queries from the machine's own. So the names go to the VPN only for programs that ask a proxy for them:
 
@@ -774,7 +774,7 @@ Before the TUI opens (and before `--profile` connects) Tube connects to the help
 |---|---|---|
 | The packets leave only through the tunnel | the TCP and UDP of the run's group go into the device (§19.6), with the tunnel's address (§19.7); the group's last rule drops everything else of TCP and UDP | the root tests of §19.13 see every packet of a program of the group in the device and none of a program outside |
 | No network without the VPN | a slot's rules before `configure` and after the run drop the group's TCP and UDP; between a loss and a reconnect the device's packets are dropped (§19.10) | root tests before the pump runs, after the tunnel ended, and after Tube was killed |
-| The names go to the VPN's DNS | for programs that use the proxy (§19.9; Q1) | a test resolves a name through tube-socks and sees the query in the device |
+| The names go to the VPN's DNS | for programs that use the proxy (§19.9, D39) | a test resolves a name through tube-socks and sees the query in the device |
 | The application cannot change its network | it is a process of the user: the device and the rules are root's. All its group ids are the slot's, so it cannot take another group as its effective group | a root test: a program of the group tries `setegid` to the user's own group and is refused |
 | Every start is in the VPN | the probe (§19.8) | a root test with the slot's rules removed: the application is not started |
 | No root but the helper | Tube never runs `sudo`; the helper does only what §19.5 lists, only for the slot's user | tests of `admit` with another uid, another group, an old token |
@@ -782,8 +782,8 @@ Before the TUI opens (and before `--profile` connects) Tube connects to the help
 Limits, in addition to §17:
 
 - **Programs that hand their network work to a process that launchd starts** are outside the VPN: such a process is not a child of the application and does not have its group. That is Safari and the other programs built on Apple's WebKit (its network process is an XPC service), Mail, `open`, background downloads (`nsurlsessiond`), and every XPC service. Firefox, Thunderbird, Chrome and its kin, and programs of the command line start their helpers as their own children: those are inside.
-- **ICMP** of the application is not in the VPN (Q2): pf cannot pick it out by the group.
-- **The names** of a program that does not use the proxy are looked up outside the VPN (Q1).
+- **ICMP** of the application is not in the VPN (D40): pf cannot pick it out by the group, so Tube refuses `ping`, `ping6`, `traceroute`, `traceroute6` and `mtr` there.
+- **The names** of a program that does not use the proxy are looked up outside the VPN (D39).
 - **A second, at most**, between an administrator turning pf off (or removing the rules) and the application being killed, in which it may reach the machine's network (§19.10). pf is not turned off by anything but an administrator.
 - **A program that puts its own rules into pf** before Tube's (an anchor whose name sorts before `tube.`, with a `quick` rule that passes everything) takes the group out of the VPN; the probe sees it at every start, but not while the application runs.
 - **The application reaches the VPN only while the machine has a route** for it: the machine chooses where a packet goes before pf sends it into the device. With no IPv6 route of the machine there is no IPv6 through the VPN either.
@@ -797,7 +797,9 @@ Limits, in addition to §17:
 - **Against a real OpenVPN server**, tag `tube_mac_vm`: the server runs in a Linux virtual machine on the Mac (UTM, on the Mac's private network `192.168.64.0/24`), never on the internet, and the tests run `tube --profile` against it. The process that connects needs macOS's Local Network permission, which is the user's to give.
 - What only a real desktop shows (Firefox on a "what is my address" page, a video, sleep and wake) goes into `docs/MANUAL-CHECKS.md`.
 
-### 19.14 Waiting for the user
+### 19.14 The questions that were put to the user
 
-- **Q1, the names.** Proposed (D39): the proxy for Tube's Firefox and Thunderbird, `ALL_PROXY` for the others, and a line that says the names of the rest go outside the VPN. Not proposed: (b) taking the system's resolver away from the application (`sandbox-exec`, which Apple marks as old, and which Firefox's own sandbox does not run under), so that a program that does not use the proxy finds no names at all; (c) giving the whole machine Tube's DNS servers while a run lasts, which breaks D2 ("nothing else changes").
-- **Q2, ICMP.** Proposed (D40): Tube refuses to start `ping`, `ping6`, `traceroute`, `traceroute6` and `mtr` on macOS, with `MacNoICMP`, which says why; the ICMP of other programs goes outside the VPN (it is rare in programs that are not those). Not proposed: dropping all ICMP echo of the whole machine while a run lasts.
+Both answered on 2026-11-29: "Accept both".
+
+- **Q1, the names.** Accepted (D39): the proxy for Tube's Firefox and Thunderbird, `ALL_PROXY` for the others, and a line that says the names of the rest go outside the VPN. Not proposed: (b) taking the system's resolver away from the application (`sandbox-exec`, which Apple marks as old, and which Firefox's own sandbox does not run under), so that a program that does not use the proxy finds no names at all; (c) giving the whole machine Tube's DNS servers while a run lasts, which breaks D2 ("nothing else changes").
+- **Q2, ICMP.** Accepted (D40): Tube refuses to start `ping`, `ping6`, `traceroute`, `traceroute6` and `mtr` on macOS, with `MacNoICMP`, which says why; the ICMP of other programs goes outside the VPN (it is rare in programs that are not those). Not proposed: dropping all ICMP echo of the whole machine while a run lasts.

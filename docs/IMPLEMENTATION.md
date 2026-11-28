@@ -2057,7 +2057,7 @@ scripts/tui-proof.sh docs/implemented-proof-images/6.3-disconnected.txt --config
 
 ## M8: macOS (v0.9.0)
 
-**Read this before any step of M8.** M8 is done **on the Mac**, not on the Linux machine. It follows SPEC §19 and D33 to D40, which the user reviews before step 8.1 starts; Q1 and Q2 of §19.14 are answered by then, and §19.9 and D39/D40 say the answer. CLAUDE.md "Security" has the one exception to "No root" and how a command that needs root is run: in the Terminal panel, the user types the password, and the agent runs as root only what the step names.
+**Read this before any step of M8.** M8 is done **on the Mac**, not on the Linux machine. It follows SPEC §19 and D33 to D40, which the user reviewed; the two questions of §19.14 were answered on 2026-11-29 ("Accept both": D39 and D40 as proposed). CLAUDE.md "Security" has the one exception to "No root" and how a command that needs root is run: in the Terminal panel, the user types the password, and the agent runs as root only what the step names.
 
 What was shown on the development Mac (macOS 27.2, arm64) on 2026-11-29, with a throwaway Go program run once with `sudo`:
 
@@ -2165,7 +2165,7 @@ Not shown yet, and shown in step 8.1: the device with `A A` as its addresses; th
 2. The launcher (§19.8), first in `main`: effective group not the real group means launcher.
 3. `Start`, `Configure`, `Run`, `Signal`, `Wait`, `Close` for darwin, with the terminal and the pseudo-terminal of §8.5; `Check` is the `hello` of §19.11.
 4. Finding an application in `/Applications` (§19.8).
-5. D40, when the user chose it: `MacNoICMP`.
+5. D40: `MacNoICMP` for `ping`, `ping6`, `traceroute`, `traceroute6` and `mtr`, before anything is asked or connected.
 
 **Tests**: root tests that play the VPN on the device (as §16.2): a program of the test sends UDP and TCP and gets answers through the tunnel, with the tunnel's address on the packets in the pump; nothing before `configure`; nothing after the tunnel ended; after Tube was killed the program's packets are dropped and it is stopped; with the slot's anchor flushed by the test the application is killed and Tube ends with `MacRulesGone`; with the anchor flushed before the start, `MacProbeNotSeen` and the application never runs.
 
@@ -2173,7 +2173,7 @@ Not shown yet, and shown in step 8.1: the device with `A A` as its addresses; th
 
 ### Step 8.6: The names on macOS
 
-**Goal**: what the user chose for Q1 (§19.9). With the proposal: tube-socks, the `user.js` of Tube's Firefox and Thunderbird, `ALL_PROXY`, the line of Tube.
+**Goal**: the names as D39 and §19.9 say: tube-socks, the `user.js` of Tube's Firefox and Thunderbird, `ALL_PROXY`, the line of Tube.
 
 **Read**: SPEC §8.4, §8.7, §19.9.
 
