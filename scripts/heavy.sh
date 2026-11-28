@@ -7,7 +7,8 @@
 #   scripts/heavy.sh --alone -- scripts/vpn-ns.sh -- go test -race -p 1 -tags tube_server ./...
 #
 # It waits for a free slot (printing once that it waits), runs the command, and exits with the command's status. The locks are
-# flock(1) locks on files in $XDG_RUNTIME_DIR (or /tmp), released by the kernel when the command ends, also when it is killed.
+# flock(1) locks (on macOS, perl's flock) on files in $XDG_RUNTIME_DIR (or /tmp), released by the kernel when the command ends,
+# also when it is killed.
 # A third lock, the gate, keeps an --alone command from waiting for ever: it holds the gate while it waits for the two slots,
 # and a command that is not alone takes a free slot only through the gate, so none starts while an --alone command waits.
 set -euo pipefail
@@ -26,6 +27,42 @@ if [[ $# -eq 0 ]]; then
 fi
 
 dir="${XDG_RUNTIME_DIR:-/tmp}"
+
+# macOS has no flock(1), and its bash (3.2) cannot open the locks as below: perl, which macOS
+# has, takes the same locks with flock(2), in the same order, and starts the command with them
+# held ($^F keeps them open across exec). Everything above this line is bash 3.2.
+if ! command -v flock >/dev/null; then
+	exec perl -MFcntl=:flock -e '
+		$^F = 1000;
+		my ($alone, $dir, @cmd) = @ARGV;
+		sub lock_file { open(my $fh, ">", $_[0]) or die "heavy.sh: $_[0]: $!\n"; return $fh; }
+		my $slot1 = lock_file("$dir/tube-heavy.1.lock");
+		my $slot2 = lock_file("$dir/tube-heavy.2.lock");
+		my $gate = lock_file("$dir/tube-heavy.gate.lock");
+		if ($alone) {
+			if (!flock($slot1, LOCK_EX | LOCK_NB) || !flock($slot2, LOCK_EX | LOCK_NB)) {
+				flock($slot1, LOCK_UN);
+				print STDERR "heavy.sh: waiting for both slots...\n";
+				flock($gate, LOCK_EX);
+				flock($slot1, LOCK_EX);
+				flock($slot2, LOCK_EX);
+			}
+			close($gate);
+		} else {
+			my $waited = 0;
+			while (1) {
+				flock($gate, LOCK_SH);
+				if (flock($slot1, LOCK_EX | LOCK_NB)) { close($slot2); close($gate); last; }
+				if (flock($slot2, LOCK_EX | LOCK_NB)) { close($slot1); close($gate); last; }
+				flock($gate, LOCK_UN);
+				if (!$waited) { print STDERR "heavy.sh: waiting for a free slot...\n"; $waited = 1; }
+				sleep 2;
+			}
+		}
+		exec("env", @cmd) or die "heavy.sh: $cmd[0]: $!\n";
+	' "$alone" "$dir" "$@"
+fi
+
 exec {slot1}>"$dir/tube-heavy.1.lock"
 exec {slot2}>"$dir/tube-heavy.2.lock"
 exec {gate}>"$dir/tube-heavy.gate.lock"

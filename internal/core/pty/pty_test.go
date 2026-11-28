@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
-//go:build linux
-
 package pty
 
 import (
 	"bufio"
+	"io"
 	"os"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -108,7 +108,12 @@ func TestTheEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err := master.Read(make([]byte, 8))
-	if !errors.Is(err, syscall.EIO) {
-		t.Errorf("a read of the master side after the end: %v, want EIO", err)
+	// Linux says EIO, macOS says end of file.
+	want := error(syscall.EIO)
+	if runtime.GOOS == "darwin" {
+		want = io.EOF
+	}
+	if !errors.Is(err, want) {
+		t.Errorf("a read of the master side after the end: %v, want %v", err, want)
 	}
 }

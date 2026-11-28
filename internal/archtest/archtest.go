@@ -10,11 +10,13 @@ import (
 	"bufio"
 	"bytes"
 	"go/ast"
+	"go/build/constraint"
 	"go/parser"
 	"go/token"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -32,6 +34,17 @@ const (
 	TagGoModUnreadable    = "ArchtestGoModUnreadable"
 	TagGoModWithoutModule = "ArchtestGoModWithoutModule"
 )
+
+// The folders of the macOS helper (rules 5 and 12): the proof of step 8.1, which the user runs
+// once with sudo and which is built only with the tag tube_mac_proof, may start any program.
+const (
+	helperDir = "internal/core/helper/"
+	proofDir  = "internal/core/helper/proof/"
+)
+
+// helperPrograms are the only programs that internal/core/helper starts, by these paths (rule 5,
+// docs/SPEC.md §19.3).
+var helperPrograms = []string{"/sbin/pfctl", "/sbin/ifconfig", "/usr/bin/dscl", "/bin/launchctl"}
 
 // The import paths the rules name.
 const (
@@ -205,7 +218,7 @@ func hasPathPrefix(path, prefix string) bool {
 	return path == prefix || strings.HasPrefix(path, prefix+"/")
 }
 
-// CheckBoundaries checks rules 1 to 6 and 8 to 11 of docs/SPEC.md §4.2 over the module at root
+// CheckBoundaries checks rules 1 to 6 and 8 to 12 of docs/SPEC.md §4.2 over the module at root
 // and returns every place that breaks one, sorted by file and line. Rule 7 is ScanTags.
 func CheckBoundaries(root string) ([]Violation, error) {
 	mod, err := readGoMod(root)
@@ -222,6 +235,7 @@ func CheckBoundaries(root string) ([]Violation, error) {
 		out = append(out, checkCalls(f)...)
 		out = append(out, checkLicense(f)...)
 		out = append(out, checkInvisible(f)...)
+		out = append(out, checkHelper(f)...)
 	}
 	for dep, line := range mod.direct {
 		allowed := false
@@ -258,7 +272,7 @@ func inTestSupport(rel string) bool {
 	return false
 }
 
-// checkImports checks the imports of one file against rules 1 to 5 and 8.
+// checkImports checks the imports of one file against rules 1 to 5, 8 and 12.
 func checkImports(f *sourceFile, module string) []Violation {
 	inCore := strings.HasPrefix(f.rel, "internal/core/")
 	inApp := strings.HasPrefix(f.rel, "internal/app/")
@@ -267,6 +281,7 @@ func checkImports(f *sourceFile, module string) []Violation {
 	inVPN := strings.HasPrefix(f.rel, "internal/core/vpn/")
 	inProfiles := strings.HasPrefix(f.rel, "internal/core/profiles/")
 	inSandbox := strings.HasPrefix(f.rel, "internal/core/sandbox/")
+	inHelper := strings.HasPrefix(f.rel, helperDir)
 
 	var out []Violation
 	add := func(rule int, spec *ast.ImportSpec, message string) {
@@ -306,8 +321,10 @@ func checkImports(f *sourceFile, module string) []Violation {
 			add(3, spec, "vpnnet of gopenvpn-conn is not used: "+path)
 		case isVPNLib && !inVPN && !inProfiles:
 			add(3, spec, "only internal/core/vpn and internal/core/profiles may import "+path)
-		case path == "os/exec" && !f.test && !inSandbox && !inTUI && !inTestSupport(f.rel):
-			add(5, spec, "os/exec may be imported only under internal/core/sandbox and internal/tui, and by tests")
+		case path == "os/exec" && !f.test && !inSandbox && !inTUI && !inHelper && !inTestSupport(f.rel):
+			add(5, spec, "os/exec may be imported only under internal/core/sandbox, internal/tui and internal/core/helper, and by tests")
+		case hasPathPrefix(path, module+"/"+strings.TrimSuffix(helperDir, "/")) && !inCmd && !inHelper:
+			add(12, spec, "only cmd/tube may import "+path)
 		}
 	}
 	return out
@@ -334,6 +351,128 @@ func checkCalls(f *sourceFile) []Violation {
 		return true
 	})
 	return out
+}
+
+// checkHelper checks a file of internal/core/helper against rules 5 and 12: it builds only for
+// macOS, and (but in a test or the proof) every program it starts is one of helperPrograms,
+// written as a string literal in the call to exec.Command or exec.CommandContext.
+func checkHelper(f *sourceFile) []Violation {
+	if !strings.HasPrefix(f.rel, helperDir) {
+		return nil
+	}
+	var out []Violation
+	if !darwinOnly(f) {
+		out = append(out, Violation{Rule: 12, File: f.rel, Line: 1, Message: "a file of internal/core/helper builds only for macOS (_darwin.go or //go:build darwin)"})
+	}
+	execName := f.importName("os/exec")
+	if f.test || strings.HasPrefix(f.rel, proofDir) || execName == "" {
+		return out
+	}
+	ast.Inspect(f.ast, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.CompositeLit:
+			if sel, ok := x.Type.(*ast.SelectorExpr); ok && isPkg(sel.X, execName) && sel.Sel.Name == "Cmd" {
+				out = append(out, Violation{Rule: 5, File: f.rel, Line: f.line(x.Pos()), Message: "an exec.Cmd is made by hand; internal/core/helper starts programs only with exec.Command or exec.CommandContext"})
+			}
+		case *ast.CallExpr:
+			sel, ok := x.Fun.(*ast.SelectorExpr)
+			if !ok || !isPkg(sel.X, execName) {
+				return true
+			}
+			arg := -1
+			switch sel.Sel.Name {
+			case "Command":
+				arg = 0
+			case "CommandContext":
+				arg = 1
+			}
+			if arg < 0 || len(x.Args) <= arg {
+				return true
+			}
+			if program, ok := stringLiteral(x.Args[arg]); !ok || !slices.Contains(helperPrograms, program) {
+				out = append(out, Violation{Rule: 5, File: f.rel, Line: f.line(x.Pos()), Message: "internal/core/helper starts only " + strings.Join(helperPrograms, ", ") + ", each written as a string literal"})
+			}
+		}
+		return true
+	})
+	return out
+}
+
+// isPkg says whether an expression is the name under which a file imports a package.
+func isPkg(x ast.Expr, name string) bool {
+	id, ok := x.(*ast.Ident)
+	return ok && id.Name == name
+}
+
+// stringLiteral returns the value of an expression that is a string literal.
+func stringLiteral(x ast.Expr) (string, bool) {
+	lit, ok := x.(*ast.BasicLit)
+	if !ok || lit.Kind != token.STRING {
+		return "", false
+	}
+	v, err := strconv.Unquote(lit.Value)
+	return v, err == nil
+}
+
+// darwinOnly says whether a file builds only for macOS: its name ends with _darwin.go or
+// _darwin_test.go (with an architecture or not), or its //go:build line is false whenever darwin
+// is.
+func darwinOnly(f *sourceFile) bool {
+	name := strings.TrimSuffix(strings.TrimSuffix(f.rel[strings.LastIndex(f.rel, "/")+1:], ".go"), "_test")
+	parts := strings.Split(name, "_")
+	for i := len(parts) - 1; i >= 1 && i >= len(parts)-2; i-- {
+		if parts[i] == "darwin" {
+			return true
+		}
+	}
+	for _, group := range f.ast.Comments {
+		if group.Pos() >= f.ast.Package {
+			break
+		}
+		for _, c := range group.List {
+			if !constraint.IsGoBuild(c.Text) {
+				continue
+			}
+			expr, err := constraint.Parse(c.Text)
+			if err != nil {
+				return false
+			}
+			return !buildsWithoutDarwin(expr)
+		}
+	}
+	return false
+}
+
+// buildsWithoutDarwin says whether some choice of the expression's tags, with darwin false,
+// makes it true.
+func buildsWithoutDarwin(expr constraint.Expr) bool {
+	tags := exprTags(expr, nil)
+	for set := 0; set < 1<<len(tags); set++ {
+		if expr.Eval(func(tag string) bool {
+			i := slices.Index(tags, tag)
+			return i >= 0 && set&(1<<i) != 0
+		}) {
+			return true
+		}
+	}
+	return false
+}
+
+// exprTags adds the tags of a build expression, but darwin, to tags.
+func exprTags(expr constraint.Expr, tags []string) []string {
+	switch x := expr.(type) {
+	case *constraint.TagExpr:
+		if x.Tag != "darwin" && !slices.Contains(tags, x.Tag) {
+			tags = append(tags, x.Tag)
+		}
+	case *constraint.NotExpr:
+		tags = exprTags(x.X, tags)
+	case *constraint.AndExpr:
+		tags = exprTags(x.Y, exprTags(x.X, tags))
+	case *constraint.OrExpr:
+		tags = exprTags(x.Y, exprTags(x.X, tags))
+	}
+	return tags
 }
 
 // checkLicense checks one file against rule 6: its first line is the SPDX line.

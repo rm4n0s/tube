@@ -38,10 +38,7 @@ const (
 )
 
 func main() {
-	// The keeper is this same binary, started again inside the namespace (docs/SPEC.md §8.1).
-	if sandbox.IsKeeper() {
-		os.Exit(sandbox.KeeperMain())
-	}
+	runKeeper()
 	os.Exit(run(context.Background(), os.Args[1:], os.LookupEnv, os.Stdin, os.Stdout, os.Stderr))
 }
 
@@ -65,7 +62,7 @@ func run(ctx context.Context, args []string, env storage.Env, stdin, stdout *os.
 
 // isTerminal says whether the file is a terminal.
 func isTerminal(f *os.File) bool {
-	_, err := unix.IoctlGetTermios(int(f.Fd()), unix.TCGETS)
+	_, err := unix.IoctlGetTermios(int(f.Fd()), ioctlGetTermios)
 	return err == nil
 }
 

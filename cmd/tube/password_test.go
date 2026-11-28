@@ -129,7 +129,7 @@ func TestAskCredentials(t *testing.T) {
 		if !strings.Contains(screen, "User name: ") || !strings.Contains(screen, "Password: ") || strings.Contains(screen, "secret") {
 			t.Errorf("the terminal showed %q", screen)
 		}
-		termios, err := unix.IoctlGetTermios(int(slave.Fd()), unix.TCGETS)
+		termios, err := unix.IoctlGetTermios(int(slave.Fd()), ioctlGetTermios)
 		if err != nil || termios.Lflag&unix.ECHO == 0 {
 			t.Errorf("the echo is not on again: %v", err)
 		}

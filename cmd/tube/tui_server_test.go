@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
-//go:build tube_server
+//go:build tube_server && linux
 
 package main
 
@@ -66,8 +66,8 @@ type inTerminal struct {
 	screen *screenReader
 }
 
-// buildTube builds the program for a test against the server, which is skipped where there is
-// no server.
+// buildTube builds the program for a test against the server (or takes the one that
+// TUBE_TEST_BIN names), which is skipped where there is no server.
 func buildTube(t *testing.T) string {
 	t.Helper()
 	if _, err := exec.LookPath("openvpn"); err != nil {
@@ -75,6 +75,12 @@ func buildTube(t *testing.T) string {
 	}
 	if os.Getenv("TUBE_NS") != "1" {
 		t.Skip("not inside the namespace of scripts/vpn-ns.sh")
+	}
+	// TUBE_TEST_BIN is a tube built beforehand: the Linux VM of scripts/linux-vm-tests.sh has
+	// no Go. It is alone in its folder: TestEndToEnd takes every process that has that folder in
+	// its command line for one that Tube left.
+	if bin := os.Getenv("TUBE_TEST_BIN"); bin != "" {
+		return bin
 	}
 	bin := filepath.Join(t.TempDir(), "tube")
 	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {

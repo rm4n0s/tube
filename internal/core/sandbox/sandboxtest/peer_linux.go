@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
-//go:build linux
-
 // Package sandboxtest helps the tests of the namespace: a peer that plays the VPN on the TUN
 // device, and the probes, the roles in which the test binary is the application.
 package sandboxtest

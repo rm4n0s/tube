@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
-//go:build linux
-
 // Package session is one run of an application through a VPN (docs/SPEC.md §10): it makes the
 // namespace, configures it for a connected tunnel, starts the pump and the application, and
 // when the application has ended, cleans everything up.

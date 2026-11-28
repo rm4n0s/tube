@@ -95,11 +95,11 @@ func askCredentials(tty *os.File, username string) (app.Credentials, error) {
 // prompt is shown.
 func askPassword(tty *os.File) (string, error) {
 	fd := int(tty.Fd())
-	saved, err := unix.IoctlGetTermios(fd, unix.TCGETS)
+	saved, err := unix.IoctlGetTermios(fd, ioctlGetTermios)
 	if err == nil {
 		quiet := *saved
 		quiet.Lflag &^= unix.ECHO
-		err = unix.IoctlSetTermios(fd, unix.TCSETS, &quiet)
+		err = unix.IoctlSetTermios(fd, ioctlSetTermios, &quiet)
 	}
 	if err != nil {
 		return "", errors.NewErr(TagTerminalFailed, err)
@@ -107,7 +107,7 @@ func askPassword(tty *os.File) (string, error) {
 	defer func() {
 		// There is nothing more to do when the terminal does not take it back; the new line
 		// ends the prompt either way.
-		_ = unix.IoctlSetTermios(fd, unix.TCSETS, saved)
+		_ = unix.IoctlSetTermios(fd, ioctlSetTermios, saved)
 		_, _ = tty.WriteString("\n")
 	}()
 	if err := prompt(tty, "Password: "); err != nil {

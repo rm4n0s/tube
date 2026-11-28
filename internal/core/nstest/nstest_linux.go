@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
-//go:build linux
-
 // Package nstest runs a function of a test inside a new user and network namespace, where it
 // is uid 0 and has its own empty network: the test binary starts itself again in the namespace
 // and runs only that function. It needs no root; a machine that does not allow user namespaces

@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
-//go:build linux
-
 package sandbox
 
 import (
@@ -321,7 +319,8 @@ func TestResolvConfMountedOverAFile(t *testing.T) {
 	if err := os.WriteFile(machine, []byte(original), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	r := startProbeWith(t, func(o *Options) { o.resolvConf = machine }, "files", machine)
+	setResolvConf(t, machine)
+	r := startProbeWith(t, nil, "files", machine)
 	r.configure(t, withDNS(addrs("10.9.0.1")))
 	r.configure(t, withDNS(addrs("10.9.0.8")))
 	conf := r.files(t).Resolv[machine]
@@ -335,7 +334,8 @@ func TestResolvConfMountedOverAFile(t *testing.T) {
 
 func TestNoResolvConf(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "missing", "resolv.conf")
-	r := startProbeWith(t, func(o *Options) { o.resolvConf = missing }, "files")
+	setResolvConf(t, missing)
+	r := startProbeWith(t, nil, "files")
 	if warnings := r.configure(t, withDNS(addrs("10.9.0.1"))); !slices.Contains(warnings, warnNoResolvConf) {
 		t.Errorf("warnings = %q", warnings)
 	}
@@ -346,7 +346,8 @@ func TestNoTempDir(t *testing.T) {
 	if err := os.WriteFile(machine, nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	r := startProbeWith(t, func(o *Options) { o.resolvConf, o.TempDir = machine, "" }, "files")
+	setResolvConf(t, machine)
+	r := startProbeWith(t, func(o *Options) { o.TempDir = "" }, "files")
 	_, err := r.s.Configure(t.Context(), withDNS(addrs("10.9.0.1")), nil)
 	meta := errtest.Route(t, err, "Sandbox.configure.SandboxConfigureFailed")
 	keeperRoute(t, meta, "keeper.configure->dnsFiles.apply->dnsFiles.bind.KeeperNoTempDir")

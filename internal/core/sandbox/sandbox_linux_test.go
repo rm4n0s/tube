@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
-//go:build linux
-
 package sandbox
 
 import (
@@ -303,13 +301,13 @@ func TestKeeperSilent(t *testing.T) {
 	}
 	var pid int
 	opts := Options{Exe: script, StepTimeout: 300 * time.Millisecond, KillDelay: 100 * time.Millisecond}
-	opts.startCmd = func(cmd *exec.Cmd) error {
+	setStartKeeper(t, func(cmd *exec.Cmd) error {
 		err := cmd.Start()
 		if err == nil {
 			pid = cmd.Process.Pid
 		}
 		return err
-	}
+	})
 	_, err := Start(context.Background(), opts)
 	errtest.Route(t, err, "Start->Sandbox.awaitReady->Sandbox.exchange.SandboxKeeperSilent")
 	if pid == 0 || !processGone(pid) {
@@ -326,11 +324,10 @@ func TestKeeperStartFailed(t *testing.T) {
 }
 
 func TestUserNamespaceDenied(t *testing.T) {
-	opts := Options{}
-	opts.startCmd = func(*exec.Cmd) error {
+	setStartKeeper(t, func(*exec.Cmd) error {
 		return &os.PathError{Op: "fork/exec", Path: selfExe, Err: syscall.EPERM}
-	}
-	_, err := Start(context.Background(), opts)
+	})
+	_, err := Start(context.Background(), Options{})
 	errtest.Route(t, err, "Start.SandboxUserNamespaceDenied")
 }
 
@@ -447,4 +444,18 @@ func TestIsKeeper(t *testing.T) {
 	if IsKeeper() {
 		t.Error("the test process is taken for the keeper")
 	}
+}
+
+// setStartKeeper replaces how the keeper is started, for the test.
+func setStartKeeper(t *testing.T, start func(*exec.Cmd) error) {
+	old := startKeeper
+	startKeeper = start
+	t.Cleanup(func() { startKeeper = old })
+}
+
+// setResolvConf replaces /etc/resolv.conf for the keepers of the test.
+func setResolvConf(t *testing.T, path string) {
+	old := resolvConfOverride
+	resolvConfOverride = path
+	t.Cleanup(func() { resolvConfOverride = old })
 }

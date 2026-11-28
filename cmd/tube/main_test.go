@@ -14,17 +14,8 @@ import (
 	"github.com/rm4n0s/tube/internal/core/errtest"
 	"github.com/rm4n0s/tube/internal/core/nstest"
 	"github.com/rm4n0s/tube/internal/core/pty"
-	"github.com/rm4n0s/tube/internal/core/sandbox"
 	"github.com/rm4n0s/tube/internal/core/storage/storagetest"
 )
-
-func TestMain(m *testing.M) {
-	// run starts the keeper (sandbox.Check): it is the test binary.
-	if sandbox.IsKeeper() {
-		os.Exit(sandbox.KeeperMain())
-	}
-	nstest.Main(m, nil)
-}
 
 // failingWriter is a stream that cannot be written to.
 type failingWriter struct{}

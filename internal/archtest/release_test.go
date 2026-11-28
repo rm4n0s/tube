@@ -48,6 +48,10 @@ func archiveNames(t *testing.T, path string) []string {
 }
 
 func TestReleaseBuild(t *testing.T) {
+	// The Linux VM of scripts/linux-vm-tests.sh runs cross-built tests and has no Go.
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("go is not installed")
+	}
 	root := moduleRoot(t)
 	dist := t.TempDir()
 	cmd := exec.Command(filepath.Join(root, "scripts", "build-release.sh"), "--version", "9.9.9", "--dist", dist)

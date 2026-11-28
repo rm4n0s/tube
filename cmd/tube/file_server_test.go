@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
-//go:build tube_server
+//go:build tube_server && linux
 
 package main
 

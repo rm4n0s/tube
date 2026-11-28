@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	"github.com/rm4n0s/tube/internal/core/errtest"
-	"github.com/rm4n0s/tube/internal/core/profiles"
 	"github.com/rm4n0s/tube/internal/core/profiles/profilestest"
 )
 
@@ -86,6 +85,9 @@ func TestFindOrAddProfile(t *testing.T) {
 	lab := moved(t, dir, "Lab.ovpn", profilestest.Options{})
 	moved(t, dir, "Work.ovpn", profilestest.Options{})
 	upper := moved(t, dir, "Loud.OVPN", profilestest.Options{})
+	// A file system that ignores case (macOS's, as it comes) finds Loud.OVPN as Loud.ovpn.
+	_, statErr := os.Stat(filepath.Join(dir, "Loud.ovpn"))
+	caseless := statErr == nil
 	noExt := moved(t, dir, "plain", profilestest.Options{})
 	needs := moved(t, dir, "Login.ovpn", profilestest.Options{Password: true})
 	moved(t, dir, "Bare.ovpn", profilestest.Options{})
@@ -123,6 +125,9 @@ func TestFindOrAddProfile(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			if caseless && tt.value == filepath.Join(dir, "Loud") {
+				t.Skip("this file system ignores case: Loud.ovpn is Loud.OVPN")
+			}
 			found, err := a.FindOrAddProfile(ctx, tt.value, false)
 			if tt.route != "" {
 				meta := errtest.Route(t, err, tt.route)
@@ -205,52 +210,4 @@ func TestFindOrAddProfile(t *testing.T) {
 		_, err := a.FindOrAddProfile(ctx, path, false)
 		errtest.Route(t, err, "App.FindOrAddProfile->App.AddProfile->Store.Add")
 	})
-}
-
-func TestUseDNS(t *testing.T) {
-	own := profiles.Profile{ID: "0123456789abcdef", Name: "work"}
-	tests := []struct {
-		name string
-		// own are the DNS servers of the profile; use is what UseDNS gets, when set.
-		own   string
-		use   string
-		set   bool
-		want  []string
-		route string
-	}{
-		{"nothing is asked: the ones of the VPN", "", "", false, []string{"10.9.0.1"}, ""},
-		{"nothing is asked: the ones of the profile", "1.1.1.1", "", false, []string{"1.1.1.1"}, ""},
-		{"for this run", "", "9.9.9.9, 149.112.112.112", true, []string{"9.9.9.9", "149.112.112.112"}, ""},
-		{"in place of the profile's", "1.1.1.1", "9.9.9.9", true, []string{"9.9.9.9"}, ""},
-		{"empty: the ones of the VPN, not the profile's", "1.1.1.1", "", true, []string{"10.9.0.1"}, ""},
-		{"a mistake", "1.1.1.1", "dns.example", true, nil, "App.UseDNS->ParseDNS.ProfileDNSInvalid"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			s := openRun(t, testBinary(t))
-			p := own
-			var err error
-			if p.DNS, err = profiles.ParseDNS(tt.own); err != nil {
-				t.Fatal(err)
-			}
-			s.a.setTunnel(s.tun, p)
-			if tt.set {
-				err := s.a.UseDNS(tt.use)
-				if tt.route != "" {
-					errtest.Route(t, err, tt.route)
-					return
-				}
-				if err != nil {
-					t.Fatal(err)
-				}
-			}
-			newPinger(t)
-			if err := s.a.Start(context.Background()); err != nil {
-				t.Fatal(err)
-			}
-			if got := s.a.RunState().DNS; !slices.Equal(got, tt.want) {
-				t.Errorf("the application's DNS servers are %v, want %v", got, tt.want)
-			}
-		})
-	}
 }

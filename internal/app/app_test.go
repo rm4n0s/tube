@@ -14,23 +14,14 @@ import (
 
 	"github.com/rm4n0s/tube/internal/core/errtest"
 	"github.com/rm4n0s/tube/internal/core/nstest"
+	"github.com/rm4n0s/tube/internal/core/packettest"
 	"github.com/rm4n0s/tube/internal/core/profiles"
 	"github.com/rm4n0s/tube/internal/core/profiles/profilestest"
-	"github.com/rm4n0s/tube/internal/core/sandbox"
-	"github.com/rm4n0s/tube/internal/core/sandbox/sandboxtest"
 	"github.com/rm4n0s/tube/internal/core/storage"
 	"github.com/rm4n0s/tube/internal/core/storage/storagetest"
 	"github.com/rm4n0s/tube/internal/core/vpn"
 	"github.com/rm4n0s/tube/internal/core/vpn/vpntest"
 )
-
-func TestMain(m *testing.M) {
-	if sandbox.IsKeeper() {
-		os.Exit(sandbox.KeeperMain())
-	}
-	sandboxtest.HandleProbe()
-	nstest.Main(m, nil)
-}
 
 // open opens an App in isolated folders, with the target argv; it is closed when the test ends.
 func open(t *testing.T, argv ...string) (*App, storage.Dirs) {
@@ -242,4 +233,16 @@ func TestRunAProgramThatIsNotThere(t *testing.T) {
 	if status != 127 || !tun.Closed() {
 		t.Errorf("the status is %d, the tunnel closed: %v", status, tun.Closed())
 	}
+}
+
+// pingTunnel is a fake tunnel that answers echo requests.
+func pingTunnel(n vpn.Network) *vpntest.Tunnel {
+	tun := vpntest.NewTunnel(n)
+	tun.OnWrite(func(packet []byte) [][]byte {
+		if packettest.IsEchoRequest4(packet) {
+			return [][]byte{packettest.EchoReply4(packet)}
+		}
+		return nil
+	})
+	return tun
 }

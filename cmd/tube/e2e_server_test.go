@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
-//go:build tube_server
+//go:build tube_server && linux
 
 package main
 
@@ -129,17 +129,9 @@ func processesWith(text string) []string {
 }
 
 func TestEndToEnd(t *testing.T) {
-	if _, err := exec.LookPath("openvpn"); err != nil {
-		t.Skip("openvpn is not installed")
-	}
-	if os.Getenv("TUBE_NS") != "1" {
-		t.Skip("not inside the namespace of scripts/vpn-ns.sh")
-	}
-	dir := t.TempDir()
-	bin := filepath.Join(dir, "tube")
-	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
-		t.Fatalf("go build: %v\n%s", err, out)
-	}
+	bin := buildTube(t)
+	// The program's folder: a process that runs from it is one of this test's.
+	dir := filepath.Dir(bin)
 
 	t.Run("a ping", func(t *testing.T) {
 		e, server := setup(t, bin, vpntest.ServerOptions{})
