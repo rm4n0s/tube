@@ -35,12 +35,14 @@ fi
 guestdir=/var/tmp/tube-mac-vm
 
 # stop_vm ends everything of the run in the VM (its processes, its ports, its files) and stops
-# the VM when vm.sh started it.
+# the VM when vm.sh started it. vm.sh stop powers the VM off, so the removals are written to the
+# VM's disk (sync) before it: btrfs loses what it had not written.
 stop_vm() {
 	"$vm" sh "for f in openvpn dnsmasq http; do [ -f $guestdir/\$f.pid ] && kill \$(cat $guestdir/\$f.pid) 2>/dev/null; done
 sleep 1
 if [ -f $guestdir/ports ]; then for port in \$(cat $guestdir/ports); do firewall-cmd -q --remove-port=\$port; done; fi
-rm -rf $guestdir /var/tmp/tube-mac-vm.tgz" || true
+rm -rf $guestdir /var/tmp/tube-mac-vm.tgz
+sync" || true
 	# What is left, asked in a call of its own; the brackets keep pgrep from finding the shell
 	# that runs it, whose command line has the pattern too.
 	local left

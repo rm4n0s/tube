@@ -117,10 +117,21 @@ echo "==> the VM"
 "$vm" start
 
 # cleanup removes the run's files and its user from the VM and stops a VM that the script
-# started; it runs however the script ends.
+# started; it runs however the script ends. vm.sh stop powers the VM off, so the removals are
+# written to the VM's disk (sync) before it: btrfs loses what it had not written, and once
+# kept the run's folder and the user's home while userdel, which syncs, had removed the user.
+# Whatever is left fails the run.
 cleanup() {
-	"$vm" sh "rm -rf $guest /var/tmp/tube-vm-tests.tgz; if [ -f /var/tmp/tube-vm-tests.user ]; then userdel -r $user; rm -f /var/tmp/tube-vm-tests.user; fi" >/dev/null 2>&1 || true
+	local status=$?
+	"$vm" sh "rm -rf $guest /var/tmp/tube-vm-tests.tgz; if [ -f /var/tmp/tube-vm-tests.user ]; then userdel -r $user; rm -rf /home/$user; rm -f /var/tmp/tube-vm-tests.user; fi; sync" >/dev/null 2>&1 || true
+	local left
+	left="$("$vm" sh "ls -d $guest /var/tmp/tube-vm-tests.tgz /var/tmp/tube-vm-tests.user 2>/dev/null; if ! id $user >/dev/null 2>&1 && [ -d /home/$user ]; then echo /home/$user; fi")" || true
 	"$vm" stop || true
+	if [[ -n "${left//[[:space:]]/}" ]]; then
+		echo "linux-vm-tests.sh: left in the VM: $left" >&2
+		status=1
+	fi
+	exit "$status"
 }
 trap cleanup EXIT
 
