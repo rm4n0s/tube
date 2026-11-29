@@ -9,6 +9,7 @@ import (
 
 	"github.com/rm4n0s/tube/internal/app"
 	"github.com/rm4n0s/tube/internal/core/clock"
+	"github.com/rm4n0s/tube/internal/desk"
 
 	m "github.com/rm4n0s/glutter/material"
 	"github.com/rm4n0s/glutter/ui"
@@ -25,6 +26,7 @@ type App struct {
 	clock  clock.Clock
 	report func(Result)
 	logger *slog.Logger
+	desk   desk.Desktop
 }
 
 // AppOpts are the optional parameters of NewApp.
@@ -34,6 +36,9 @@ type AppOpts struct {
 	Report func(Result)
 	// Logger gets what the windows have to log; nil logs nothing.
 	Logger *slog.Logger
+	// Desk is the desk of the menu window, which gtube shows without an application; nil shows
+	// the profiles alone.
+	Desk desk.Desktop
 }
 
 // NewApp creates the root widget over the application; a nil clock is the system's.
@@ -45,7 +50,7 @@ func NewApp(a app.Application, clk clock.Clock, opts ...AppOpts) *App {
 	if len(opts) > 0 {
 		o = opts[0]
 	}
-	return &App{StatelessWidget: m.NewStatelessWidgetBase(m.WidgetOpts{Key: o.Key}), app: a, clock: clk, report: o.Report, logger: o.Logger}
+	return &App{StatelessWidget: m.NewStatelessWidgetBase(m.WidgetOpts{Key: o.Key}), app: a, clock: clk, report: o.Report, logger: o.Logger, desk: o.Desk}
 }
 
 // Build builds the Material app.
@@ -55,6 +60,6 @@ func (a *App) Build(m.BuildContext) m.Widget {
 		Theme:                      themeOf(ui.BrightnessLight),
 		DarkTheme:                  themeOf(ui.BrightnessDark),
 		DebugShowCheckedModeBanner: m.Some(false),
-		Home:                       NewShell(a.app, a.clock, ShellOpts{Report: a.report, Logger: a.logger}),
+		Home:                       NewShell(a.app, a.clock, ShellOpts{Report: a.report, Logger: a.logger, Desk: a.desk}),
 	})
 }

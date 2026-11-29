@@ -260,3 +260,19 @@ Expected: a notification `firefox has no network: the VPN ended. Tube is connect
 Then press `Stop` on the run screen.
 
 Expected: the question `firefox is still running. Stop it and quit?`; `Cancel` changes nothing; `Stop` closes Firefox, then gtube's window, and `pgrep -a 'gtube|firefox'` shows no Firefox of Tube left. `Stop firefox and quit` of the tray's menu does the same without the question.
+
+## Step 10.6: a launcher in the menu of the desktop
+
+This check writes into your real home folder: `~/.local/bin/tube-firefox`, `~/.local/share/applications/tube-firefox.desktop` and `~/.local/share/icons/hicolor/scalable/apps/tube-firefox.svg`. Its last part removes them again. A real provider's profile must be there (add it under the `Profiles` tab, with `Add`, if it is not).
+
+```sh
+go build -o gtube ./cmd/gtube
+./gtube
+```
+
+1. Under `Apps`, wait for the list, type `fire` in the search field, and click `Firefox`. The pane on the right shows Firefox's icon with Tube's logo over its lower right corner, `Firefox (Tube)` and `tube-firefox`. Press `Install`.
+2. Open the menu of the desktop and look for `Firefox (Tube)`. Start it.
+3. In the window that opens (`Tube: firefox`), select the profile and connect. In the Firefox that starts, open a "what is my IP" page (for example https://ifconfig.me), and the same page in your normal Firefox.
+4. Close that Firefox. In `./gtube`, under `In the menu (1)`, click `Firefox (Tube)` and press `Remove`, then `Remove` in the question.
+
+Expected: (1) a green line says `Installed tube-firefox: look for "Firefox (Tube)" in the menu.`, and the row of Firefox says `in the menu`; (2) the menu has `Firefox (Tube)`, with Firefox's icon and Tube's logo on it, beside the normal Firefox; (3) Tube's Firefox shows the VPN's address and the normal one the machine's own; the window of gtube goes to the tray when it is closed while Firefox runs; (4) a green line says `Removed tube-firefox.`, the entry is gone from the menu, and the three files are gone.

@@ -1,0 +1,3 @@
+#!/bin/sh
+# A program of the proofs and the tests of gtube: it does nothing.
+exit 0

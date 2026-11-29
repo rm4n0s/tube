@@ -93,6 +93,13 @@ func Explain(err error) string {
 	return sentence
 }
 
+// IsNameInvalid says whether err is about a launcher name that is none: the window shows it at
+// the field of the name.
+func IsNameInvalid(err error) bool {
+	appErr, ok := errors.FromError(err)
+	return ok && appErr.Tag == launchers.TagLauncherNameInvalid
+}
+
 // sentenceOfTag is the sentence of a Tag that the desk knows, or "" for another.
 func sentenceOfTag(appErr *errors.Error) string {
 	for _, ts := range tagSentences {

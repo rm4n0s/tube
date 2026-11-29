@@ -12,8 +12,8 @@
 #
 #   --config <dir>       the configuration folder to copy in (scripts/testdata/three-profiles)
 #   --desktop <dir>      a folder that is XDG_DATA_DIRS for gtube: its applications/ and icons/
-#                        are the applications and the icons of the "machine"; an empty folder by
-#                        default
+#                        are the applications and the icons of the "machine", and its bin/ is
+#                        the PATH of a gtube that runs alone; an empty folder by default
 #   --size <w>x<h>       the size of the window; 1000x700 by default
 #   --env NAME=value     a variable of gtube's environment; may be given more than once
 #   --sleep <seconds>    waits
@@ -52,8 +52,18 @@ if [[ "${1:-}" == "--inside" ]]; then
 	export GLUTTER_RENDERER=soft GLUTTER_BACKEND=wayland
 	log="$TUBE_ISOLATED_ROOT/gtube.log"
 
+	# gtube alone looks for the applications of the desktop and for the programs of PATH: its
+	# PATH is then the bin folder of the fixture, with the bin folder of the isolated home, where
+	# it puts its launchers, so that it lists nothing of the machine. With an application to run
+	# PATH stays as it is: the application is a program of the machine (ping).
+	run=("$bin" "$@")
+	if [[ $# -eq 0 ]]; then
+		mkdir -p "$XDG_DATA_DIRS/bin"
+		run=(env "PATH=$XDG_DATA_DIRS/bin:$HOME/.local/bin" "$bin")
+	fi
+
 	# gtube runs in its own process group, and not longer than two minutes.
-	setsid timeout -k 5 120 "$bin" "$@" >"$log" 2>&1 &
+	setsid timeout -k 5 120 "${run[@]}" >"$log" 2>&1 &
 	pid=$!
 	stop() {
 		if kill -0 "$pid" 2>/dev/null; then

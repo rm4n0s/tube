@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Globe
+GenericName=Web Browser
+Comment=Browse the Web
+Exec=globe %u
+Icon=globe
+Categories=Network;WebBrowser;
+Keywords=web;browser;
+StartupNotify=true

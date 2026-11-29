@@ -1,0 +1,16 @@
+[Icon Theme]
+Name=Hicolor
+Comment=The icons of the proofs of gtube
+Directories=scalable/apps,64x64/apps
+
+[scalable/apps]
+Size=48
+Type=Scalable
+MinSize=16
+MaxSize=512
+Context=Applications
+
+[64x64/apps]
+Size=64
+Type=Fixed
+Context=Applications

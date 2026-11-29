@@ -161,3 +161,24 @@ func TestSentences(t *testing.T) {
 		seen[s] = true
 	}
 }
+
+func TestIsNameInvalid(t *testing.T) {
+	d := newDesktop(t)
+	d.scan(t)
+	_, _, invalid := d.desk.LauncherIcon(context.Background(), "firefox.desktop", "Tube Firefox", "Firefox")
+	_, _, unknown := d.desk.LauncherIcon(context.Background(), "none.desktop", "tube-none", "None")
+	for _, tt := range []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{"a name that is none", invalid, true},
+		{"another error of the desk", unknown, false},
+		{"an error of another package", io.EOF, false},
+		{"no error", nil, false},
+	} {
+		if got := IsNameInvalid(tt.err); got != tt.want {
+			t.Errorf("%s: IsNameInvalid = %v", tt.name, got)
+		}
+	}
+}

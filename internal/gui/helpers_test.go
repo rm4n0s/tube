@@ -20,6 +20,8 @@ import (
 	"github.com/rm4n0s/tube/internal/app"
 	"github.com/rm4n0s/tube/internal/app/apptest"
 	"github.com/rm4n0s/tube/internal/core/clock"
+	"github.com/rm4n0s/tube/internal/desk"
+	"github.com/rm4n0s/tube/internal/desk/desktest"
 	"github.com/rm4n0s/tube/internal/gui/guitest"
 )
 
@@ -31,6 +33,8 @@ type window struct {
 	fd    *gluttertest.FakeDesktop
 	fake  *apptest.Fake
 	clock *clock.Fake
+	// desk is the fake desk of a window without an application, or nil.
+	desk *desktest.Fake
 	// log is what the windows logged.
 	log *bytes.Buffer
 }
@@ -38,11 +42,18 @@ type window struct {
 // open pumps the app over the application and waits for its first snapshot.
 func open(t *testing.T, a app.Application, fake *apptest.Fake) *window {
 	t.Helper()
+	return openOver(t, a, fake, nil, nil)
+}
+
+// openOver pumps the app over the application and, when d is not nil, over the desk d, whose
+// fake is deskFake, and waits for the first snapshot of the application.
+func openOver(t *testing.T, a app.Application, fake *apptest.Fake, d desk.Desktop, deskFake *desktest.Fake) *window {
+	t.Helper()
 	ts, fd := guitest.New(t)
-	w := &window{t: t, ts: ts, fd: fd, fake: fake, clock: clock.NewFake(apptest.SampleTime), log: &bytes.Buffer{}}
+	w := &window{t: t, ts: ts, fd: fd, fake: fake, clock: clock.NewFake(apptest.SampleTime), log: &bytes.Buffer{}, desk: deskFake}
 	// The log is written on the UI goroutine, which is the one of the test.
 	logger := slog.New(slog.NewJSONHandler(w.log, nil))
-	w.ts.PumpWidget(NewApp(a, w.clock, AppOpts{Logger: logger}))
+	w.ts.PumpWidget(NewApp(a, w.clock, AppOpts{Logger: logger, Desk: d}))
 	w.until("the first snapshot", func() bool { return w.shell().loaded || w.shell().err != nil })
 	// The buttons that the snapshot turns on change their colors over a moment.
 	w.ts.PumpAndSettle()

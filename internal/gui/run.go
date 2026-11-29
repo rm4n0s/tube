@@ -11,6 +11,7 @@ import (
 
 	"github.com/rm4n0s/tube/internal/app"
 	"github.com/rm4n0s/tube/internal/core/clock"
+	"github.com/rm4n0s/tube/internal/desk"
 
 	m "github.com/rm4n0s/glutter/material"
 )
@@ -34,6 +35,10 @@ type Options struct {
 	// Log gets what the windows themselves have to log (a desktop that refuses a notification):
 	// the log of Tube. nil logs nothing.
 	Log *slog.Logger
+	// Desk is the desk of the menu window: gtube without an application gives one, and the
+	// window then shows the applications and the launchers beside the profiles (docs/SPEC.md
+	// §21.6).
+	Desk desk.Desktop
 }
 
 // Result says what a run of the windows did.
@@ -77,7 +82,7 @@ func runOpts(opts Options, window m.WindowConfig) m.RunAppOpts {
 func Run(ctx context.Context, a app.Application, opts Options) (Result, error) {
 	// The shell reports on the UI goroutine, which is this one: Run reads after it has ended.
 	var res Result
-	root := NewApp(a, opts.Clock, AppOpts{Report: func(r Result) { res = r }, Logger: opts.Log})
+	root := NewApp(a, opts.Clock, AppOpts{Report: func(r Result) { res = r }, Logger: opts.Log, Desk: opts.Desk})
 	err := m.RunAppContext(ctx, root, runOpts(opts, m.WindowConfig{
 		Title: windowTitle(opts.Target), Size: m.Size{Width: 1000, Height: 700}, MinSize: m.Size{Width: 560, Height: 420},
 	}))

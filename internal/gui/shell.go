@@ -13,6 +13,7 @@ import (
 	"github.com/rm4n0s/tube/assets"
 	"github.com/rm4n0s/tube/internal/app"
 	"github.com/rm4n0s/tube/internal/core/clock"
+	"github.com/rm4n0s/tube/internal/desk"
 
 	m "github.com/rm4n0s/glutter/material"
 	"github.com/rm4n0s/glutter/ui"
@@ -48,6 +49,7 @@ type Shell struct {
 	clock  clock.Clock
 	report func(Result)
 	logger *slog.Logger
+	desk   desk.Desktop
 }
 
 // ShellOpts are the optional parameters of NewShell.
@@ -59,6 +61,9 @@ type ShellOpts struct {
 	// Logger gets what the windows have to log: a desktop that refuses a notification. nil
 	// logs nothing.
 	Logger *slog.Logger
+	// Desk is the desk of the menu window: with it, and without an application, the shell shows
+	// the menu (docs/SPEC.md §21.6), with the profiles under its third tab.
+	Desk desk.Desktop
 }
 
 // NewShell creates the shell over the application, with the clock of the times it shows.
@@ -67,7 +72,7 @@ func NewShell(a app.Application, clk clock.Clock, opts ...ShellOpts) *Shell {
 	if len(opts) > 0 {
 		o = opts[0]
 	}
-	return &Shell{StatefulWidget: m.NewStatefulWidgetBase(m.WidgetOpts{Key: o.Key}), app: a, clock: clk, report: o.Report, logger: o.Logger}
+	return &Shell{StatefulWidget: m.NewStatefulWidgetBase(m.WidgetOpts{Key: o.Key}), app: a, clock: clk, report: o.Report, logger: o.Logger, desk: o.Desk}
 }
 
 // CreateState creates the state of the shell.
@@ -88,6 +93,8 @@ type shellState struct {
 	selected string
 	// detailsID is the ID of the profile whose page is open, or "".
 	detailsID string
+	// menuTab is the tab of the menu window that is shown.
+	menuTab menuTab
 	// notice is the message line: a message, or an error (docs/SPEC.md §13.1). The next action
 	// clears it.
 	notice      string
@@ -155,6 +162,8 @@ func (s *shellState) InitState() {
 	// The application calls from its own goroutines: the call only posts to the UI goroutine.
 	s.unsubscribe = s.Widget().app.Subscribe(func() { binding.Post(s.changed) })
 	s.now = s.Widget().clock.Now()
+	// gtube alone opens on the applications.
+	s.menuTab = tabApps
 	s.lifecycle = m.NewAppLifecycleListener(binding, m.AppLifecycleListenerOpts{OnExitRequested: s.exitRequested})
 	// Tube's logo is built in: without it the window is minimized, never hidden.
 	icon, err := trayIconOf(assets.TrayIcon())
@@ -391,7 +400,24 @@ func (s *shellState) what() string {
 	if s.page == pageRun {
 		return ""
 	}
+	if s.inMenu() {
+		return menuWhat
+	}
 	return what(s.snap.Target)
+}
+
+// inMenu says whether the shell shows the menu window: it has a desk and no application to run,
+// and the page is one of the profiles, which are a tab of the menu.
+func (s *shellState) inMenu() bool {
+	if s.Widget().desk == nil || (s.loaded && len(s.snap.Target) > 0) {
+		return false
+	}
+	return s.page == pageProfiles || s.page == pageProfile
+}
+
+// showMenuTab shows a tab of the menu window.
+func (s *shellState) showMenuTab(tab menuTab) {
+	s.act(func() { s.menuTab = tab })
 }
 
 // what says what will happen: the first line of the TUI (docs/SPEC.md §13.1, §20.3).
@@ -444,6 +470,13 @@ func (s *shellState) Build(bc m.BuildContext) m.Widget {
 			Add: s.openAdd, Details: s.openDetails, Delete: s.deleteSelected,
 			Busy: s.busy,
 		})
+	}
+	if s.inMenu() {
+		// The arrow back belongs to the page of a profile, which is under the Profiles tab.
+		if s.menuTab != tabProfiles {
+			leading = nil
+		}
+		page = NewMenu(s.Widget().desk, s.Widget().clock, s.menuTab, s.showMenuTab, page, MenuOpts{Logger: s.Widget().logger})
 	}
 	body := []m.Widget{m.NewExpanded(page)}
 	if s.notice != "" {

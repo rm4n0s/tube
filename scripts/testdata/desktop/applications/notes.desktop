@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Notes
+Comment=Write things down
+Exec=notes %F
+Icon=notes
+Categories=Utility;TextEditor;

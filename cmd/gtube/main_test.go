@@ -10,6 +10,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -17,6 +18,7 @@ import (
 	"github.com/rm4n0s/tube/internal/app"
 	"github.com/rm4n0s/tube/internal/core/nstest"
 	"github.com/rm4n0s/tube/internal/core/sandbox"
+	"github.com/rm4n0s/tube/internal/core/storage"
 	"github.com/rm4n0s/tube/internal/core/storage/storagetest"
 	"github.com/rm4n0s/tube/internal/gui"
 )
@@ -74,7 +76,7 @@ func TestRunWithoutAWindow(t *testing.T) {
 			if stdout == nil {
 				stdout = &out
 			}
-			c := cli{env: os.LookupEnv, stdout: stdout, stderr: &errOut, windows: noWindows(t), errorWindow: noErrorWindow(t), check: checkSandbox}
+			c := cli{env: os.LookupEnv, stdout: stdout, stderr: &errOut, windows: noWindows(t), errorWindow: noErrorWindow(t), check: checkSandbox, executable: os.Executable}
 			if got := c.run(context.Background(), tt.args); got != tt.wantStatus {
 				t.Errorf("status %d, want %d (standard error: %s)", got, tt.wantStatus, errOut.String())
 			}
@@ -114,8 +116,20 @@ func TestRunOpensTheWindows(t *testing.T) {
 			c := cli{env: os.LookupEnv, stdout: io.Discard, stderr: &errOut, errorWindow: noErrorWindow(t)}
 			// The machine of the test may not allow the namespace: that is not what is tested.
 			c.check = func(context.Context) error { return nil }
+			c.executable = func() (string, error) { return "/opt/tube/gtube", nil }
 			c.windows = func(ctx context.Context, a app.Application, opts gui.Options) (gui.Result, error) {
 				opened++
+				// gtube alone is the menu window, over the desk; with an application there is
+				// no menu.
+				if got, want := opts.Desk != nil, len(tt.wantTarget) == 0; got != want {
+					t.Errorf("the windows got a desk: %v, want %v", got, want)
+				}
+				if opts.Desk != nil {
+					// Nothing was looked for yet: the window does that, off its UI goroutine.
+					if snap := opts.Desk.Snapshot(); snap.Scanned || len(snap.Apps) != 0 {
+						t.Errorf("the desk was scanned before the window opened: %+v", snap)
+					}
+				}
 				snap, err := a.Snapshot(ctx)
 				if err != nil {
 					t.Error(err)
@@ -145,22 +159,52 @@ func TestAnErrorBeforeTheWindowHasAWindow(t *testing.T) {
 		args []string
 		// check is the check of the machine; nil works.
 		check func(context.Context) error
+		// executable says where gtube is; nil says "/opt/tube/gtube".
+		executable func() (string, error)
+		// prepare changes the folders of the test before gtube runs.
+		prepare func(t *testing.T, dirs storage.Dirs)
 		// windowFails makes the error window fail too.
 		windowFails  bool
 		wantStatus   int
 		wantSentence string
 	}{
-		{"an application that is not there", []string{"tube-test-no-such-program"}, nil, false, 127, "tube-test-no-such-program"},
-		{"a machine that does not allow the namespace", []string{"sh"}, func(context.Context) error { return denied }, false, statusFailed,
-			"this machine does not allow user namespaces"},
-		{"and no display for the error window either", []string{"tube-test-no-such-program"}, nil, true, 127, "tube-test-no-such-program"},
+		{name: "an application that is not there", args: []string{"tube-test-no-such-program"}, wantStatus: 127, wantSentence: "tube-test-no-such-program"},
+		{
+			name: "a machine that does not allow the namespace", args: []string{"sh"}, check: func(context.Context) error { return denied },
+			wantStatus: statusFailed, wantSentence: "this machine does not allow user namespaces",
+		},
+		{
+			name: "and no display for the error window either", args: []string{"tube-test-no-such-program"}, windowFails: true,
+			wantStatus: 127, wantSentence: "tube-test-no-such-program",
+		},
+		// gtube alone: the menu window needs the desk.
+		{
+			name: "a gtube that does not know where it is", executable: func() (string, error) { return "", os.ErrNotExist },
+			wantStatus: statusFailed, wantSentence: "(GtubeExecutableUnknown)",
+		},
+		{
+			name: "launchers that cannot be read",
+			prepare: func(t *testing.T, dirs storage.Dirs) {
+				// The folder of the launchers is a file.
+				if err := os.WriteFile(filepath.Join(dirs.Config, "launchers"), []byte("x"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			},
+			wantStatus: statusFailed, wantSentence: "The launchers cannot be read. (LauncherListFailed)",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			storagetest.Isolate(t)
+			dirs := storagetest.Isolate(t)
+			if tt.prepare != nil {
+				tt.prepare(t, dirs)
+			}
+			if tt.executable == nil {
+				tt.executable = func() (string, error) { return "/opt/tube/gtube", nil }
+			}
 			var errOut bytes.Buffer
 			var shown []string
-			c := cli{env: os.LookupEnv, stdout: io.Discard, stderr: &errOut, windows: noWindows(t), check: tt.check}
+			c := cli{env: os.LookupEnv, stdout: io.Discard, stderr: &errOut, windows: noWindows(t), check: tt.check, executable: tt.executable}
 			if c.check == nil {
 				c.check = func(context.Context) error { return nil }
 			}
@@ -235,7 +279,7 @@ func TestTheStatusIsTheApplications(t *testing.T) {
 				}
 				return tt.res, tt.winErr
 			}
-			if got := c.runWindows(context.Background(), a, flags{target: tt.target}); got != tt.wantStatus {
+			if got := c.runWindows(context.Background(), a, flags{target: tt.target}, nil); got != tt.wantStatus {
 				t.Errorf("status %d, want %d", got, tt.wantStatus)
 			}
 			if a.calls != tt.wantFinish {
@@ -245,5 +289,29 @@ func TestTheStatusIsTheApplications(t *testing.T) {
 				t.Errorf("standard error %q does not have %q", errOut.String(), tt.wantErr)
 			}
 		})
+	}
+}
+
+// The launchers run the program that made them: the desk gets its path, and the error of a
+// program that does not know it has a route.
+func TestOpenDesk(t *testing.T) {
+	storagetest.Isolate(t)
+	c := cli{env: os.LookupEnv, executable: func() (string, error) { return "", os.ErrNotExist }}
+	_, err := c.openDesk(context.Background())
+	appErr, ok := errors.FromError(err)
+	if !ok || !appErr.HasRoute("cli.openDesk.GtubeExecutableUnknown") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the error does not keep its cause: %v", err)
+	}
+
+	c.executable = func() (string, error) { return "/opt/tube/gtube", nil }
+	d, err := c.openDesk(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snap := d.Snapshot(); snap.Scanned || snap.Bin == "" {
+		t.Errorf("the snapshot of a desk that was just opened: %+v", snap)
 	}
 }

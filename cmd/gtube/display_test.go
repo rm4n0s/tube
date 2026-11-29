@@ -6,10 +6,12 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -83,6 +85,11 @@ func TestTheWindowOpensAndEndsOnASignal(t *testing.T) {
 			var errOut bytes.Buffer
 			cmd := exec.Command(bin, tt.args...)
 			cmd.Env = append(os.Environ(), "GLUTTER_RENDERER=soft", "GLUTTER_BACKEND=wayland", "WAYLAND_DISPLAY="+display)
+			if len(tt.args) == 0 {
+				// gtube alone looks for the programs of PATH: the test gives it an empty one, so
+				// that it lists nothing of the machine.
+				cmd.Env = append(cmd.Env, "PATH="+t.TempDir())
+			}
 			cmd.Stderr = &errOut
 			cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 			if err := cmd.Start(); err != nil {
@@ -124,4 +131,49 @@ func TestTheWindowOpensAndEndsOnASignal(t *testing.T) {
 			}
 		})
 	}
+}
+
+// outputSize is the size of the output of the headless compositor.
+func outputSize(t *testing.T) (width, height int) {
+	t.Helper()
+	out, err := exec.Command("swaymsg", "-t", "get_outputs").Output()
+	if err != nil {
+		t.Fatalf("swaymsg: %v", err)
+	}
+	var outputs []struct {
+		Mode struct {
+			Width  int `json:"width"`
+			Height int `json:"height"`
+		} `json:"current_mode"`
+	}
+	if err := json.Unmarshal(out, &outputs); err != nil || len(outputs) != 1 || outputs[0].Mode.Width == 0 {
+		t.Fatalf("the outputs of the compositor are %s (%v)", out, err)
+	}
+	return outputs[0].Mode.Width, outputs[0].Mode.Height
+}
+
+// lockedBuffer is a buffer that the program writes while the test reads it.
+type lockedBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *lockedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+// shot takes a picture of the output of the headless compositor. The folders of the test are
+// isolated, so the compositor is named by the path of its socket.
+func shot(display, path string) ([]byte, error) {
+	cmd := exec.Command("grim", path)
+	cmd.Env = append(os.Environ(), "WAYLAND_DISPLAY="+display)
+	return cmd.CombinedOutput()
 }
