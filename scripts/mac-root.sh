@@ -3,16 +3,26 @@
 # tube_mac_root as the user, runs them with sudo, and checks that nothing of the test helper is
 # left (its launchd label, its groups, the rules of its anchors).
 #
-#   scripts/mac-root.sh [-run <regexp>]
+#   scripts/mac-root.sh [--vm <folder>] [-run <regexp>]
 #
 # Run it yourself, in a terminal where you can type your password for sudo: an agent never types
 # it (CLAUDE.md "Security"). The tests make utun devices and rules of pf only through the test
 # helper of §19.13 (label io.github.rm4n0s.tube.test, groups _tubetest1 and _tubetest2, anchors
 # com.apple/tubetest.<n>) and remove all of it.
+#
+# With --vm the tests of cmd/tube also have the tag tube_mac_vm: TestMacVMAsRoot runs the real
+# program, `tube --profile test`, as you, against the OpenVPN server in the Linux VM that
+# `scripts/mac-vm-server.sh start` started and whose folder it printed; `scripts/mac-vm-server.sh
+# stop <folder>` ends it afterwards.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
+
+usage() {
+	echo "usage: scripts/mac-root.sh [--vm <folder>] [-run <regexp>]" >&2
+	exit 2
+}
 
 if [[ "$(uname -s)" != Darwin ]]; then
 	echo "mac-root.sh: the root tests are macOS's" >&2
@@ -22,13 +32,26 @@ if [[ "$EUID" -eq 0 ]]; then
 	echo "mac-root.sh: run it as yourself; it asks sudo for the tests only" >&2
 	exit 2
 fi
+vmdir=""
 run=()
-if [[ $# -gt 0 ]]; then
-	if [[ $# -ne 2 || "$1" != -run ]]; then
-		echo "usage: scripts/mac-root.sh [-run <regexp>]" >&2
-		exit 2
-	fi
-	run=(-test.run "$2")
+while [[ $# -gt 0 ]]; do
+	case "$1" in
+	--vm)
+		[[ $# -ge 2 ]] || usage
+		vmdir="$2"
+		shift 2
+		;;
+	-run)
+		[[ $# -ge 2 ]] || usage
+		run=(-test.run "$2")
+		shift 2
+		;;
+	*) usage ;;
+	esac
+done
+if [[ -n "$vmdir" && ! -f "$vmdir/env" ]]; then
+	echo "mac-root.sh: $vmdir is not a folder of scripts/mac-vm-server.sh start" >&2
+	exit 2
 fi
 
 # The packages that have root tests.
@@ -39,8 +62,24 @@ trap 'rm -rf "$out"' EXIT
 
 for p in "${packages[@]}"; do
 	echo "== building the root tests of $p"
-	go test -c -tags tube_mac_root -o "$out/$(basename "$p").test" "$p"
+	tags=tube_mac_root
+	if [[ -n "$vmdir" && "$p" == ./cmd/tube ]]; then
+		tags="tube_mac_root tube_mac_vm"
+	fi
+	go test -c -tags "$tags" -o "$out/$(basename "$p").test" "$p"
 done
+
+vmenv=()
+if [[ -n "$vmdir" ]]; then
+	echo "== building tube for the test helper"
+	# The tag gives it the test helper's socket, and the version is the test helper's.
+	go build -tags tube_mac_root -ldflags "-X github.com/rm4n0s/tube/internal/app.buildVersion=0.0.0-root-test" \
+		-o "$out/tube/tube" ./cmd/tube
+	vmenv=(TUBE_VM_DIR="$vmdir" TUBE_VM_TUBE="$out/tube/tube")
+	while IFS= read -r line; do
+		[[ "$line" == TUBE_VM_*=* ]] && vmenv+=("$line")
+	done <"$vmdir/env"
+fi
 
 failed=0
 for p in "${packages[@]}"; do
@@ -53,8 +92,12 @@ for p in "${packages[@]}"; do
 		# Only its root tests: the others are the user's, in the plain go test.
 		args+=(-test.run AsRoot)
 	fi
+	env=()
+	if [[ "$p" == ./cmd/tube && ${#vmenv[@]} -gt 0 ]]; then
+		env=("${vmenv[@]}")
+	fi
 	# Each test binary runs in its package's folder, as go test runs it.
-	if ! (cd "$p" && sudo "$bin" "${args[@]}"); then
+	if ! (cd "$p" && sudo env ${env[@]+"${env[@]}"} "$bin" "${args[@]}"); then
 		failed=1
 	fi
 done

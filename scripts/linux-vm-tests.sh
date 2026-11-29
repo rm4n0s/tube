@@ -133,7 +133,8 @@ mkdir -p $guest/src
 tar -xzf /var/tmp/tube-vm-tests.tgz -C $guest
 rm -f /var/tmp/tube-vm-tests.tgz
 tar -xzf $guest/src.tgz -C $guest/src
-if ! id $user >/dev/null 2>&1; then useradd -m $user; touch /var/tmp/tube-vm-tests.user; fi
+# A home of the user without the user is what a VM that went down during a run kept.
+if ! id $user >/dev/null 2>&1; then rm -rf /home/$user; useradd -m $user; touch /var/tmp/tube-vm-tests.user; sync; fi
 chown -R $user: $guest
 cd $guest
 nohup sh -c 'runuser -u $user -- env HOME=/home/$user sh $guest/user.sh >$guest/output.txt 2>&1; echo \$? >$guest/status' >/dev/null 2>&1 &

@@ -30,7 +30,7 @@ This repository is **GPL-2.0-only** (the user, 2026-11-25), because gopenvpn-con
 - Run it isolated from your profiles: `scripts/isolated.sh [--config <fixture dir>] -- go run ./cmd/tube <application> [arguments]`
 - Make a proof of the TUI: `scripts/tui-proof.sh <out.txt> ...` (docs/IMPLEMENTATION.md "Proof methods")
 - After changing dependencies: `go mod tidy`
-- macOS (from step 8.2): `GOOS=darwin go build ./...` and `GOOS=darwin go vet ./...` on Linux, and on the Mac the plain `go test -race ./...`; the tests that need root: `scripts/mac-root.sh` (from step 8.4), run in the Terminal panel, where the user types the password ("Security" below); the tests against a real OpenVPN server on the Mac: `go test -p 1 -tags tube_mac_vm ./...` (from step 8.7; the server runs in a Linux VM in UTM, SPEC §19.13)
+- macOS (from step 8.2): `GOOS=darwin go build ./...` and `GOOS=darwin go vet ./...` on Linux, and on the Mac the plain `go test -race ./...`; the tests that need root: `scripts/mac-root.sh` (from step 8.4), run in the Terminal panel, where the user types the password ("Security" below); the tests against a real OpenVPN server on the Mac (from step 8.7; the server runs in the Linux VM of UTM, SPEC §19.13): `scripts/mac-vm-server.sh start` from the agent's shell (it prints a folder), then `scripts/mac-root.sh --vm <that folder>` in the Terminal panel, then `scripts/mac-vm-server.sh stop <that folder>`; the Linux tests in that VM: `scripts/linux-vm-tests.sh`
 
 A script that a step of `docs/IMPLEMENTATION.md` adds does not exist before that step.
 

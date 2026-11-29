@@ -5,6 +5,8 @@ who use it. `README.md` says what Tube is, and how to build and install it.
 
 ## What Tube needs
 
+This section is about Linux. On macOS Tube needs its helper instead: see "On macOS".
+
 Tube makes a private user, network and mount namespace for the application. It does that as an
 ordinary user, so the kernel must allow it. Three settings decide it:
 
@@ -396,6 +398,160 @@ tube: the VPN server refused the user name or the password; the application stay
 
 Then choose the profile again on the Network tab. After you disconnected with `x`, Tube does not
 connect again by itself.
+
+## On macOS
+
+Tube runs on macOS too, on Apple silicon and on Intel. It works as on Linux, with the
+differences of this section.
+
+### Installing the helper
+
+An ordinary user cannot make a network device on macOS, and macOS has no namespaces. So Tube has
+a **helper**, a copy of `tube` that runs as root, started by macOS (launchd). It makes the
+device of each run and the firewall rules (pf) that send the application's packets into it. An
+administrator installs it once:
+
+```
+sudo tube --install-helper
+```
+
+It says what it does, line by line:
+
+1. It checks that `/etc/pf.conf` has the line `anchor "com.apple/*"`, which every macOS has.
+   Tube never changes `/etc/pf.conf`; without that line it refuses, and says why.
+2. It copies `tube` to `/Library/PrivilegedHelperTools/io.github.rm4n0s.tube/`. The helper runs
+   that copy, so a later change of your own `tube` does not change what runs as root.
+3. It makes 8 groups, `_tube1` to `_tube8`, and for each a launcher next to the copy (a setgid
+   copy of `tube` that only starts an application with that group).
+4. It writes its settings to `/Library/Application Support/io.github.rm4n0s.tube/helper.json`
+   and `/Library/LaunchDaemons/io.github.rm4n0s.tube.helper.plist`, and starts it.
+
+Its log is `/Library/Logs/io.github.rm4n0s.tube/helper.log`.
+
+**After each new version of Tube, install the helper again** with the same command. A Tube of
+another version than its helper does not start, and says:
+
+```
+tube: The helper is version 0.9.0; this Tube is 0.10.0. Install it again with: sudo tube --install-helper
+```
+
+Without the helper Tube says:
+
+```
+tube: Tube needs its helper on macOS. Install it once with: sudo tube --install-helper
+```
+
+`tube --helper-status` (no `sudo`) says whether the helper answers, its version, and which runs
+use it. Tube itself never runs `sudo` and never asks for your Mac's password.
+
+### What the helper does, and what it does not
+
+For each run the helper takes a free slot (there are 8, so at most 8 applications run through
+Tube at once on the machine), makes a utun device, and loads the rules of that slot into pf.
+The rules send every TCP and UDP packet of the slot's group into the device, from which Tube
+sends it through the VPN, and drop every other TCP and UDP packet of the group. The application
+is started with that group, and only it and its children have it. Before the VPN is connected,
+while it reconnects and after it ended, the rules drop all of the group's TCP and UDP. Before it
+starts the application, Tube checks that the rules work: a probe of the group must arrive in the
+device. When it does not, the application is not started:
+
+```
+tube: the application was not started: the rules of pf that send it into the VPN are not working (another pf.conf without Tube's anchor?)
+```
+
+Every second the helper checks that pf is on and that the slot still has its rules. When someone
+turns pf off or removes them, the helper kills the application at once and Tube says:
+
+```
+tube: the rules of pf that keep the application in the VPN stopped working, and the helper killed it
+```
+
+When Tube ends or is killed, the helper stops the application (SIGTERM, then SIGKILL five
+seconds later) and frees the slot. The helper changes nothing else of the machine's network: no
+route, no address, no DNS setting.
+
+### Removing the helper
+
+```
+sudo tube --uninstall-helper
+```
+
+It stops the helper, which first ends every run, removes its rules from pf, and removes the
+copy, the launchers, the groups and the files of "Installing the helper".
+
+### Firefox, and the names
+
+On macOS a program looks names up through a service of the system that runs outside the
+application's group, so pf cannot send those queries into the VPN. Tube therefore starts a small
+proxy, **tube-socks**, inside the run's group: a SOCKS5 proxy on `127.0.0.1` that looks names up
+at the DNS servers of the VPN, through the tunnel. Only the application's group can reach it.
+
+- **Firefox and Thunderbird**, on the profile that Tube keeps for them (see "Firefox and other
+  programs that are already open"), are set to use it: Tube writes a `user.js` into that profile
+  before each start, which turns on the proxy for everything, with the names, and turns off
+  Firefox's own DNS over HTTPS and HTTP/3. Their names go to the VPN's DNS.
+- **Every application** gets `ALL_PROXY=socks5h://127.0.0.1:<port>`: `curl` and other programs
+  that read it use the proxy, and their names go to the VPN's DNS too.
+- A program that ignores the proxy still sends all of its TCP and UDP through the VPN, but
+  macOS looks its names up outside the VPN. Tube says so when it starts such a program:
+
+```
+tube: on macOS the names of programs that do not use the proxy are looked up outside the VPN (§19.9)
+```
+
+With `tube firefox -P <profile>` Firefox runs on your profile, and Tube does not change it: set
+the proxy there yourself (Settings, Network Settings, "Manual proxy configuration", SOCKS host
+`127.0.0.1` and the port of `ALL_PROXY`, SOCKS v5, "Proxy DNS when using SOCKS v5"), or use
+Tube's profile.
+
+### The limits on macOS
+
+- **Programs that leave their network to a process that macOS starts are not in the VPN.** Such
+  a process is not a child of the application and does not have its group. That is Safari and
+  the other programs built on Apple's WebKit, Mail, `open`, background downloads, and every XPC
+  service. Firefox, Thunderbird, Chrome and the programs of the command line start their helpers
+  themselves: they are inside.
+- **ICMP is not in the VPN.** pf cannot pick it out by the group, so Tube does not start
+  `ping`, `ping6`, `traceroute`, `traceroute6` or `mtr`:
+
+```
+tube: on macOS Tube cannot send the ICMP of ping through the VPN, so it does not start it (ping, ping6, traceroute, traceroute6 and mtr)
+```
+
+  Use `curl` or `nc` to see whether a server answers.
+- **The names** of a program that does not use the proxy are looked up outside the VPN (above).
+- **127.0.0.1**: the application reaches only tube-socks there, not a server that it started
+  itself on `127.0.0.1`.
+- **A second, at most**, between an administrator turning pf off and the application being
+  killed, in which it may reach the machine's network.
+- **A program that puts its own rules into pf** ahead of Tube's can take the application out of
+  the VPN while it runs; the probe sees it at the next start.
+- The application reaches the VPN only while the Mac itself has a network: the Mac chooses where
+  a packet goes before pf sends it into the device. Without an IPv6 route of the Mac there is no
+  IPv6 through the VPN either.
+- At most **8 runs at once**. When all are in use:
+
+```
+tube: every slot of Tube's helper is in use: at most 8 applications run through Tube at once
+```
+
+- When the helper ends during a run, Tube ends too:
+
+```
+tube: Tube's helper ended, and with it the application's run
+```
+
+### The quarantine mark
+
+The macOS archives of a release are not signed by Apple. macOS marks what a browser downloads,
+and then refuses to start `tube` ("cannot be opened because the developer cannot be verified").
+Take the mark away from the unpacked program, before you install the helper:
+
+```
+xattr -d com.apple.quarantine tube
+```
+
+Or build Tube yourself, which needs no mark: `go install github.com/rm4n0s/tube/cmd/tube@latest`.
 
 ## What the errors mean
 

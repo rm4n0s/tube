@@ -5,7 +5,7 @@
 </p>
 
 Tube runs one application through a VPN, and only that application. Every other program on the
-machine keeps using the machine's own network.
+machine keeps using the machine's own network. It runs on Linux and on macOS.
 
 ```
 tube firefox
@@ -24,6 +24,8 @@ three tabs:
 - **Network**: switch to another profile, or take the network away.
 
 Before the VPN is connected, and after it has ended, the application has no network at all.
+(On macOS ICMP and the names that a program looks up without the proxy are not in the VPN:
+"Limits" below.)
 
 `tube --profile work curl https://example.com` does the same without the terminal UI. It is for
 scripts and for programs that need the whole terminal. `--profile` also takes an `.ovpn` file,
@@ -52,12 +54,22 @@ against a test server.)
 
 ## How it works
 
-Tube needs no root, no `sudo`, no system service and no installed `openvpn`. The application
-runs in a private user, network and mount namespace. Its only way out is a TUN device, and Tube
-feeds that device from the VPN connection. Nothing of the machine's network configuration
-changes.
+On Linux, Tube needs no root, no `sudo`, no system service and no installed `openvpn`. The
+application runs in a private user, network and mount namespace. Its only way out is a TUN
+device, and Tube feeds that device from the VPN connection. Nothing of the machine's network
+configuration changes.
+
+On macOS an ordinary user can make neither a network device nor a namespace, so Tube has a
+helper that runs as root, which you install once with `sudo tube --install-helper`. For each run
+the helper makes a utun device and puts rules into the firewall (pf) that send every TCP and UDP
+packet of the application, and only of it, into that device: the application runs with a group
+of its own, `_tube1` to `_tube8`, and the rules pick its packets out by that group. Tube itself
+still never runs `sudo`, and needs no installed `openvpn`. `docs/GUIDE.md` ("On macOS") says what
+the helper does and how to remove it.
 
 ## What it needs
+
+On Linux:
 
 - Linux, on x86-64 or arm64.
 - A kernel that lets an ordinary user make user namespaces. Three settings decide it:
@@ -70,6 +82,15 @@ changes.
 
 Tube checks this when it starts, and says what is missing. `docs/GUIDE.md` ("What Tube needs")
 shows how to look at these settings.
+
+On macOS:
+
+- macOS on Apple silicon or Intel.
+- Its helper, installed once by an administrator: `sudo tube --install-helper`, again after each
+  new version of Tube. `tube --helper-status` says whether it runs.
+- `/etc/pf.conf` with its default line `anchor "com.apple/*"`, which every macOS has unless it
+  was changed.
+- A terminal, for the terminal UI. `--profile` needs none.
 
 ## Building and installing
 
@@ -86,7 +107,9 @@ go build -o tube ./cmd/tube
 ```
 
 Tube has no cgo: `CGO_ENABLED=0` builds it too. `scripts/build-release.sh` builds the archives of a
-release for linux/amd64 and linux/arm64.
+release for linux/amd64, linux/arm64, darwin/arm64 and darwin/amd64. The macOS files are not
+signed by Apple: macOS marks a downloaded archive, and `docs/GUIDE.md` ("On macOS") says how to
+take the mark away, or to build Tube yourself with `go install`.
 
 ## Limits
 
@@ -101,6 +124,16 @@ release for linux/amd64 and linux/arm64.
 - In the terminal UI the application's terminal shows plain lines. A full-screen program
   (`vim`, `htop`, `ssh`) is run with `--profile`.
 - Flatpak and Snap applications are not tested.
+- On macOS:
+  - programs that leave their network to a process that macOS starts (Safari and other WebKit
+    programs, Mail, `open`) are not in the VPN;
+  - ICMP is not, so Tube refuses `ping`, `traceroute` and `mtr` there;
+  - the names of a program that does not use Tube's proxy are looked up outside the VPN (Firefox,
+    Thunderbird, `curl` and the programs that read `ALL_PROXY` use it);
+  - the application cannot reach its own servers on `127.0.0.1`;
+  - at most 8 runs at once.
+
+  `docs/GUIDE.md` ("On macOS") and `docs/SECURITY.md` say more.
 
 ## Documents
 

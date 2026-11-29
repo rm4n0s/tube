@@ -66,6 +66,10 @@ const (
 	// rootEgidVar is a group that the loop application tries to make its effective group; it
 	// writes "refused" or "allowed" into the file with ".egid" after its name.
 	rootEgidVar = "TUBE_ROOT_EGID"
+	// rootVMVar is what the vm application reaches (mac_vm_test.go): the HTTP server of the
+	// VM at the server's tunnel address, at the VM's own address, and by a name that the DNS
+	// server of the tunnel knows, as "<address:port> <address:port> <name:port>".
+	rootVMVar = "TUBE_ROOT_VM"
 )
 
 // The tunnel of the tests, and the peer in its network that answers.
@@ -107,7 +111,9 @@ func TestMain(m *testing.M) {
 //     ended; stubborn-loop does the same and ignores SIGTERM;
 //   - names writes the port of ALL_PROXY into the file, asks tube-socks for a connection to
 //     peerName port 80, says its reply on standard output, and waits until it is ended;
-//   - mark makes the file.
+//   - mark makes the file;
+//   - vm asks the three HTTP servers of rootVMVar, the last through ALL_PROXY, and says what
+//     each answered ("tunnel: ", "direct: ", "name: ") on standard output.
 func rootApp(mode string) int {
 	say := func(s string) { _, _ = os.Stdout.WriteString(s + "\n") }
 	fail := func(s string, err error) int {
@@ -206,8 +212,78 @@ func rootApp(mode string) int {
 			return fail("mark", err)
 		}
 		return 0
+	case "vm":
+		to := strings.Fields(os.Getenv(rootVMVar))
+		if len(to) != 3 {
+			return fail(rootVMVar, syscall.EINVAL)
+		}
+		for i, what := range []string{"tunnel", "direct", "name"} {
+			body, err := httpGet(to[i], i == 2)
+			if err != nil {
+				body = "failed: " + err.Error()
+			}
+			say(what + ": " + body)
+		}
+		return 0
 	}
 	return 2
+}
+
+// httpGet asks the HTTP server at hostport for "/" and returns the body of its answer: over a
+// connection of its own, or, with viaProxy, through the SOCKS5 proxy of ALL_PROXY, which is
+// given hostport as it is (a name is looked up by the proxy).
+func httpGet(hostport string, viaProxy bool) (string, error) {
+	dial := hostport
+	if viaProxy {
+		port, ok := strings.CutPrefix(os.Getenv("ALL_PROXY"), "socks5h://127.0.0.1:")
+		if !ok {
+			return "", syscall.EINVAL
+		}
+		dial = "127.0.0.1:" + port
+	}
+	c, err := net.DialTimeout("tcp4", dial, 10*time.Second)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = c.Close() }()
+	if err := c.SetDeadline(time.Now().Add(15 * time.Second)); err != nil {
+		return "", err
+	}
+	if viaProxy {
+		host, portText, err := net.SplitHostPort(hostport)
+		if err != nil {
+			return "", err
+		}
+		port, err := strconv.Atoi(portText)
+		if err != nil {
+			return "", err
+		}
+		req := append([]byte{5, 1, 0, 5, 1, 0, 3, byte(len(host))}, host...)
+		req = append(req, byte(port>>8), byte(port))
+		if _, err := c.Write(req); err != nil {
+			return "", err
+		}
+		// The method's answer (2 bytes) and the reply with an IPv4 address (10 bytes).
+		reply := make([]byte, 12)
+		if _, err := io.ReadFull(c, reply); err != nil {
+			return "", err
+		}
+		if reply[3] != 0 {
+			return "the proxy's reply " + strconv.Itoa(int(reply[3])), nil
+		}
+	}
+	if _, err := io.WriteString(c, "GET / HTTP/1.0\r\nHost: "+hostport+"\r\n\r\n"); err != nil {
+		return "", err
+	}
+	b, err := io.ReadAll(c)
+	if err != nil {
+		return "", err
+	}
+	_, body, ok := strings.Cut(string(b), "\r\n\r\n")
+	if !ok {
+		return "", syscall.EPROTO
+	}
+	return body, nil
 }
 
 // rootTube is a Tube that runs the stubborn-loop application on a tunnel in memory until it is

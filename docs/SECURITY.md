@@ -61,6 +61,46 @@ the folder that it was added from. A test adds a profile with `up` and sees that
 **A switch or a disconnect opens no other way.** A switch and a disconnect replace or remove the
 VPN connection behind the same device; the namespace does not change.
 
+The promises above are those of Linux. On macOS Tube keeps them as the next section says, and
+some are weaker.
+
+## On macOS
+
+macOS has no namespaces, and an ordinary user cannot make a network device there. So on macOS
+Tube has a **helper** that runs as root, which an administrator installs once with
+`sudo tube --install-helper` (`docs/GUIDE.md`, "On macOS"). The application runs among the other
+programs of the machine, with a group of its own (`_tube1` to `_tube8`, one for each run), and
+the firewall of macOS (pf) picks its packets out by that group.
+
+| Promise | How macOS keeps it | Tested by |
+|---|---|---|
+| The packets leave only through the VPN | the rules of the run's slot send every TCP and UDP packet of its group into the run's utun device, which Tube feeds from the VPN, with the tunnel's address as the source; the last rule drops every other TCP and UDP packet of the group | root tests (`scripts/mac-root.sh`) see every packet of a program of the group in the device and none of a program outside; a test against a real OpenVPN server sees the application arrive at the server's machine only from the tunnel's address |
+| No network without the VPN | before the VPN is connected and after the run, the slot's rules drop all of the group's TCP and UDP; between a loss and a reconnect the device's packets are dropped; when Tube ends or is killed the helper drops the group's network and stops its processes | root tests before the pump runs, after the tunnel ended, and after Tube was killed |
+| The names go to the VPN's DNS | for programs that use Tube's proxy, tube-socks, which looks names up at the VPN's DNS through the tunnel: Firefox and Thunderbird on Tube's profile, and the programs that read `ALL_PROXY` | a root test resolves a name through tube-socks and sees the query in the device; the test against the real server reaches a name that only the VPN's DNS server knows |
+| The application cannot change its network | it is a process of yours: the device and the rules are root's. All its group ids are the slot's, so it cannot take another group | a root test: a program of the group tries another group and is refused |
+| Every start is in the VPN | before it starts the application, Tube sends a probe from the group and starts it only when the probe arrived in the device | root tests with the slot's rules removed, before and during a run: the application is not started, or is killed |
+| No root but the helper | Tube never runs `sudo` and never asks for the password. The helper runs only `pfctl`, `ifconfig`, `dscl` and `launchctl`, by their paths, never a shell; it writes its rules from checked values only, and serves a slot only to the user who opened it | tests of the helper's messages with another user, another group and an old token |
+
+Where macOS is weaker:
+
+- **Programs that leave their network work to a process that macOS starts** are outside the VPN:
+  Safari and the other programs built on Apple's WebKit, Mail, `open`, background downloads, and
+  every XPC service. Such a process is not a child of the application and does not have its
+  group.
+- **ICMP** of the application is not in the VPN, because pf cannot pick it out by the group.
+  Tube refuses to start `ping`, `ping6`, `traceroute`, `traceroute6` and `mtr` there.
+- **The names** of a program that does not use the proxy are looked up by macOS outside the VPN.
+  Tube says so when it starts such a program.
+- **127.0.0.1**: the application reaches only tube-socks there.
+- **Up to a second**, between an administrator turning pf off (or removing the rules) and the
+  helper killing the application, in which the application may reach the machine's network.
+- **A program that puts its own rules into pf** ahead of Tube's can take the application out of
+  the VPN while it runs; the probe sees it at the next start.
+- **The helper runs as root.** A fault in it is a fault of root. It is the same `tube` binary,
+  copied when it was installed, and does only what is listed above.
+- **The release's macOS files are not signed by Apple.** Take the quarantine mark away only from
+  an archive whose checksum matches the release's `SHA256SUMS`, or build Tube yourself.
+
 ## What Tube does not promise
 
 - **Hiding from the VPN provider.** The provider sees the application's traffic, as with any VPN.

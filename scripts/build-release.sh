@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# build-release.sh builds the files of a release: for linux/amd64 and linux/arm64, an archive
-# tube-<version>-linux-<arch>.tar.gz with tube, LICENSE and README.md, and SHA256SUMS, in
-# <dist>/<version>/. It uploads nothing and makes no tag.
+# build-release.sh builds the files of a release: for linux/amd64, linux/arm64, darwin/arm64 and
+# darwin/amd64, an archive tube-<version>-<os>-<arch>.tar.gz with tube, LICENSE and README.md, and
+# SHA256SUMS, in <dist>/<version>/. It uploads nothing and makes no tag. It runs on Linux (GNU
+# tar, sha256sum) and on macOS (its bsdtar, shasum -a 256): the files in the archives have the
+# time 0 and the owner 0 either way, so the same version builds the same archives.
 #
 #   scripts/build-release.sh [--version <v>] [--dist <dir>]
 #
@@ -43,12 +45,30 @@ fi
 	exit 64
 }
 
-for tool in go tar gzip sha256sum; do
+for tool in go tar gzip touch; do
 	if ! command -v "$tool" >/dev/null 2>&1; then
 		echo "build-release.sh: $tool is not installed" >&2
 		exit 1
 	fi
 done
+# sum writes the SHA-256 sums of its files in the format of sha256sum, which shasum -a 256 (macOS)
+# writes too.
+if command -v sha256sum >/dev/null 2>&1; then
+	sum() { sha256sum "$@"; }
+elif command -v shasum >/dev/null 2>&1; then
+	sum() { shasum -a 256 "$@"; }
+else
+	echo "build-release.sh: neither sha256sum nor shasum is installed" >&2
+	exit 1
+fi
+# The flags of tar that give the files a fixed time, owner and order: GNU tar's, or those of
+# bsdtar (macOS), which has no --mtime (the files are given the time 0 with touch) and must not
+# add the extended attributes of macOS.
+if tar --version 2>/dev/null | grep -q 'GNU tar'; then
+	tarflags=(--sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner)
+else
+	tarflags=(--format ustar --uid 0 --gid 0 --numeric-owner --no-xattrs --no-acls --no-fflags)
+fi
 
 mkdir -p "$dist"
 out="$(cd "$dist" && pwd)/$version"
@@ -56,20 +76,23 @@ mkdir -p "$out"
 work="$(mktemp -d "${TMPDIR:-/tmp}/tube-release.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 
-for arch in amd64 arm64; do
-	dir="$work/$arch"
+for target in linux/amd64 linux/arm64 darwin/arm64 darwin/amd64; do
+	os="${target%/*}"
+	arch="${target#*/}"
+	dir="$work/$os-$arch"
 	mkdir -p "$dir"
-	(cd "$root" && CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath \
+	(cd "$root" && CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath \
 		-ldflags "-s -w -X github.com/rm4n0s/tube/internal/app.buildVersion=$version" \
 		-o "$dir/tube" ./cmd/tube)
 	cp "$root/LICENSE" "$root/README.md" "$dir/"
 	chmod 0755 "$dir/tube"
 	chmod 0644 "$dir/LICENSE" "$dir/README.md"
-	archive="$out/tube-$version-linux-$arch.tar.gz"
-	tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$dir" -cf - LICENSE README.md tube |
+	TZ=UTC touch -t 197001010000.00 "$dir/LICENSE" "$dir/README.md" "$dir/tube"
+	archive="$out/tube-$version-$os-$arch.tar.gz"
+	COPYFILE_DISABLE=1 tar "${tarflags[@]}" -C "$dir" -cf - LICENSE README.md tube |
 		gzip -n -9 >"$archive"
 	echo "built $archive"
 done
 
-(cd "$out" && sha256sum tube-"$version"-linux-*.tar.gz >SHA256SUMS)
+(cd "$out" && sum tube-"$version"-linux-*.tar.gz tube-"$version"-darwin-*.tar.gz >SHA256SUMS)
 echo "wrote $out/SHA256SUMS"

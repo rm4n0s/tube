@@ -60,25 +60,36 @@ func TestReleaseBuild(t *testing.T) {
 		t.Fatalf("build-release.sh: %v\n%s", err, out)
 	}
 	out := filepath.Join(dist, "9.9.9")
-	for _, name := range []string{"tube-9.9.9-linux-amd64.tar.gz", "tube-9.9.9-linux-arm64.tar.gz", "SHA256SUMS"} {
-		if _, err := os.Stat(filepath.Join(out, name)); err != nil {
-			t.Errorf("%s: %v", name, err)
+	targets := []string{"linux-amd64", "linux-arm64", "darwin-arm64", "darwin-amd64"}
+	for _, target := range targets {
+		path := filepath.Join(out, "tube-9.9.9-"+target+".tar.gz")
+		if _, err := os.Stat(path); err != nil {
+			t.Errorf("%s: %v", target, err)
+			continue
+		}
+		if names := archiveNames(t, path); !slices.Equal(names, []string{"LICENSE", "README.md", "tube"}) {
+			t.Errorf("the archive of %s has %q", target, names)
 		}
 	}
+	// sha256sum, or shasum -a 256 on macOS, checks the sums.
 	check := exec.Command("sha256sum", "-c", "SHA256SUMS")
+	if _, err := exec.LookPath("sha256sum"); err != nil {
+		check = exec.Command("shasum", "-a", "256", "-c", "SHA256SUMS")
+	}
 	check.Dir = out
-	if got, err := check.CombinedOutput(); err != nil {
-		t.Errorf("sha256sum -c: %v\n%s", err, got)
+	got, err := check.CombinedOutput()
+	if err != nil {
+		t.Errorf("%s: %v\n%s", check.Args[0], err, got)
 	}
-	amd64 := filepath.Join(out, "tube-9.9.9-linux-amd64.tar.gz")
-	if names := archiveNames(t, amd64); !slices.Equal(names, []string{"LICENSE", "README.md", "tube"}) {
-		t.Errorf("the archive has %q", names)
+	if n := strings.Count(string(got), ": OK\n"); n != len(targets) {
+		t.Errorf("%d archives checked, want %d:\n%s", n, len(targets), got)
 	}
-	if runtime.GOARCH != "amd64" {
-		t.Skip("the amd64 program cannot run on this machine")
+	native := runtime.GOOS + "-" + runtime.GOARCH
+	if !slices.Contains(targets, native) {
+		t.Skip("no archive runs on " + native)
 	}
 	unpacked := t.TempDir()
-	untar := exec.Command("tar", "-xzf", amd64, "-C", unpacked)
+	untar := exec.Command("tar", "-xzf", filepath.Join(out, "tube-9.9.9-"+native+".tar.gz"), "-C", unpacked)
 	if got, err := untar.CombinedOutput(); err != nil {
 		t.Fatalf("tar: %v\n%s", err, got)
 	}

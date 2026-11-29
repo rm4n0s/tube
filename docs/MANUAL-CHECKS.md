@@ -202,3 +202,24 @@ go build -o tube ./cmd/tube
 
 Expected: on the list of profiles, press the left button on the first letter of a server, move to its last letter and let go: the text is reversed while you hold the button, the message line then says `Copied <n> characters.`, and a paste in another program (a text editor) gives exactly that text. After a profile is selected: the same on the Output tab over two or three lines of `ping` (the paste has the lines, without spaces at their ends), and on the Status tab over the address. Holding `shift` while you drag still selects with the terminal itself.
 
+
+## Step 8.7: `tube firefox` on macOS, with the helper
+
+The root tests use a helper of their own and a server in the VM; only you can install the real helper (Tube never runs `sudo`), and only a real provider and a real Firefox show the rest. On the Mac, with Firefox in `/Applications` and a real provider's profile added in the TUI (`./tube`, `a`, the path of the `.ovpn` file, Enter, then `q`):
+
+```sh
+go build -o tube ./cmd/tube
+sudo ./tube --install-helper
+./tube --helper-status
+./tube firefox
+```
+
+Select the profile and press Enter. Then:
+
+1. In Tube's Firefox, open a "what is my address" page (https://ifconfig.me). Open the same page in Safari at the same time.
+2. In Tube's Firefox, play a video (any video site) for a minute, with its sound.
+3. Put the Mac to sleep (Apple menu, Sleep) for a minute while Firefox runs, wake it, and reload the page of 1.
+4. On the Network tab of Tube, press `x` (disconnect), and reload the page in Tube's Firefox; then open another site there.
+5. Quit Firefox.
+
+Expected: `--install-helper` says what it does line by line and ends without an error; `--helper-status` says that the helper answers, with Tube's version. In 1, Tube's Firefox shows the VPN's address and Safari the machine's own address. In 2, the video plays with sound. In 3, after the wake Tube is still connected (or says that it reconnected), and the page shows the VPN's address again, never the machine's. In 4, nothing loads in Tube's Firefox, while Safari still loads pages. In 5, Tube closes by itself. If you do not want to keep the helper afterwards: `sudo ./tube --uninstall-helper`, and `./tube --helper-status` then says that no helper answers.
