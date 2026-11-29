@@ -70,7 +70,7 @@ func waitGone(pid int, d time.Duration) bool {
 
 func TestSignalReachesTheApplication(t *testing.T) {
 	noChildrenLeft(t)
-	r := startSandbox(t, lookPath(t, "sh"), []string{"sh", "-c", `trap "exit 42" USR1; while :; do sleep 0.1; done`})
+	r := startSandbox(t, programPath(t, "sh"), []string{"sh", "-c", `trap "exit 42" USR1; while :; do sleep 0.1; done`})
 	r.configure(t, network4)
 	if err := r.s.Run(context.Background()); err != nil {
 		t.Fatal(err)
@@ -90,7 +90,7 @@ func TestSignalReachesTheApplication(t *testing.T) {
 
 func TestSigtermEndsTheApplication(t *testing.T) {
 	noChildrenLeft(t)
-	r := startSandbox(t, lookPath(t, "sleep"), []string{"sleep", "30"})
+	r := startSandbox(t, programPath(t, "sleep"), []string{"sleep", "30"})
 	r.configure(t, network4)
 	if err := r.s.Run(context.Background()); err != nil {
 		t.Fatal(err)
@@ -145,7 +145,7 @@ func TestTheSocketClosingEndsEverything(t *testing.T) {
 
 func TestTheKeeperSurvivesCtrlC(t *testing.T) {
 	noChildrenLeft(t)
-	r := startSandbox(t, lookPath(t, "sleep"), []string{"sleep", "30"})
+	r := startSandbox(t, programPath(t, "sleep"), []string{"sleep", "30"})
 	r.configure(t, network4)
 	if err := r.s.Run(context.Background()); err != nil {
 		t.Fatal(err)
@@ -167,7 +167,7 @@ func TestTheKeeperSurvivesCtrlC(t *testing.T) {
 
 func TestSigtermToTheKeeperIsPassedOn(t *testing.T) {
 	noChildrenLeft(t)
-	r := startSandbox(t, lookPath(t, "sleep"), []string{"sleep", "30"})
+	r := startSandbox(t, programPath(t, "sleep"), []string{"sleep", "30"})
 	r.configure(t, network4)
 	if err := r.s.Run(context.Background()); err != nil {
 		t.Fatal(err)
@@ -199,7 +199,7 @@ func TestTheApplicationOnItsOwnTerminal(t *testing.T) {
 	}
 	closeLater(t, master)
 	closeLater(t, slave)
-	sh := lookPath(t, "sh")
+	sh := programPath(t, "sh")
 	r := startSandboxWith(t, func(o *Options) {
 		o.Terminal = true
 		o.Stdin, o.Stdout, o.Stderr = slave, slave, slave
@@ -238,12 +238,12 @@ func TestLookPath(t *testing.T) {
 		t.Errorf("LookPath(sh) = %q, %v", sh, err)
 	}
 	_, err = LookPath("tube-no-such-program")
-	meta := errtest.Route(t, err, "LookPath.SandboxLookPathFailed")
+	meta := errtest.Route(t, err, "LookPath->lookPath.SandboxLookPathFailed")
 	if meta["name"] != "tube-no-such-program" {
 		t.Errorf("metadata = %v", meta)
 	}
 	_, err = LookPath("tube-\x1b[31mred")
-	meta = errtest.Route(t, err, "LookPath.SandboxLookPathFailed")
+	meta = errtest.Route(t, err, "LookPath->lookPath.SandboxLookPathFailed")
 	if name, _ := meta["name"].(string); strings.ContainsRune(name, 0x1b) {
 		t.Errorf("the name in the error has an escape: %q", name)
 	}

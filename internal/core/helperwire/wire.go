@@ -97,6 +97,12 @@ const (
 	TagDescriptorsCut   = "HelperDescriptorsCut"
 )
 
+// The Tags of the helper's refusals that Tube tells apart in a failed message (§19.11).
+const (
+	TagOtherVersion = "HelperOtherVersion"
+	TagNoFreeSlot   = "HelperNoFreeSlot"
+)
+
 // The Tags of CheckNetwork's errors.
 const (
 	TagNetworkNoAddress   = "HelperNetworkNoAddress"

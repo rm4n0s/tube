@@ -130,7 +130,7 @@ func (a *App) Start(ctx context.Context) error {
 	s, err := session.Start(ctx, session.Options{
 		Tunnel: tun, Dirs: a.dirs, Path: path, Argv: tk.argv, Notes: notes(tk.note), ProfileName: p.Name, DNS: p.DNS,
 		Logger: a.log, Lines: eventWriter{a: a, r: r}, Clock: a.opts.Clock, ExtraEnv: []string{"TERM=dumb"},
-		Sandbox:  sandbox.Options{Stdin: slave, Stdout: slave, Stderr: slave, Terminal: true},
+		Sandbox:  sandbox.Options{Stdin: slave, Stdout: slave, Stderr: slave, Terminal: true, Version: Version()},
 		Redial:   a.redialer(p.ID, creds),
 		OnChange: r.notify,
 	})

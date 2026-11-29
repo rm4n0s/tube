@@ -49,7 +49,7 @@ func testPaths(dir string) Paths {
 		Dir:          filepath.Join(dir, "bin"),
 		ConfigFile:   filepath.Join(dir, "etc", "helper.json"),
 		Plist:        filepath.Join(dir, "io.github.rm4n0s.tube.test.plist"),
-		Socket:       filepath.Join(dir, "s.sock"),
+		Socket:       helperwire.Socket,
 		Log:          filepath.Join(dir, "log", "helper.log"),
 		GroupPrefix:  "_tubetest",
 		AnchorPrefix: "com.apple/tubetest.",

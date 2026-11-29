@@ -127,6 +127,16 @@ func Start(ctx context.Context, opts Options) (*Sandbox, error) {
 	return s, nil
 }
 
+// Check starts a keeper that only makes the namespace and the device, and ends it: it says
+// whether this machine allows what Tube needs (docs/SPEC.md §8.8). The version is macOS's.
+func Check(ctx context.Context, _ string) error {
+	s, err := Start(ctx, Options{})
+	if err != nil {
+		return err
+	}
+	return s.Close()
+}
+
 // keeperCommand is the command that starts the keeper in new user, network and mount
 // namespaces, where the user's uid and gid are root, with the child's end of the socket as
 // its descriptor 3.

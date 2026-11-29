@@ -148,7 +148,7 @@ func TestAskingTheHelper(t *testing.T) {
 		t.Fatal(err)
 	}
 	e := wantRoute(t, Hello(ctx, sock, "0.1.0"), "Hello->askHelper.HelperRefused")
-	if e.Metadata["tag"] != TagOtherVersion {
+	if e.Metadata["tag"] != helperwire.TagOtherVersion {
 		t.Errorf("the helper's Tag is %v", e.Metadata["tag"])
 	}
 	c, err := net.DialUnix("unix", nil, &net.UnixAddr{Name: sock, Net: "unix"})

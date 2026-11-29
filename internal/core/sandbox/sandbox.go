@@ -6,12 +6,12 @@
 // application. Tube and the keeper talk over a socket pair.
 //
 // This file is the API, the same on every system. On Linux the namespace is made as above
-// (the _linux.go files); on macOS it is not built yet, and Start and Check end with
-// SandboxUnsupported (sandbox_darwin.go).
+// (the _linux.go files). On macOS there is no namespace (docs/SPEC.md §19): Tube asks the helper
+// for a slot, gets its utun device, and starts the application through the slot's launcher,
+// whose group pf sends into the device (the _darwin.go files).
 package sandbox
 
 import (
-	"context"
 	"os"
 	"time"
 )
@@ -34,7 +34,30 @@ const (
 	TagAppNotExecutable    = "SandboxAppNotExecutable"
 	TagRunFailed           = "SandboxRunFailed"
 	TagKeeperLost          = "SandboxKeeperLost"
-	TagUnsupported         = "SandboxUnsupported"
+)
+
+// The Tags of macOS (docs/SPEC.md §19). They are declared on every system, so that the
+// sentences of the errors are too.
+const (
+	TagMacHelperNotInstalled = "MacHelperNotInstalled"
+	TagMacHelperOtherVersion = "MacHelperOtherVersion"
+	TagMacHelperRefused      = "MacHelperRefused"
+	TagMacHelperSilent       = "MacHelperSilent"
+	TagMacHelperCancelled    = "MacHelperCancelled"
+	TagMacHelperProtocol     = "MacHelperProtocol"
+	TagMacHelperLost         = "MacHelperLost"
+	TagMacNoFreeSlot         = "MacNoFreeSlot"
+	TagMacOpenFailed         = "MacOpenFailed"
+	TagMacOpenedInvalid      = "MacOpenedInvalid"
+	TagMacRulesGone          = "MacRulesGone"
+	TagMacProbeNotSeen       = "MacProbeNotSeen"
+	TagMacLauncherPipeFailed = "MacLauncherPipeFailed"
+	TagMacLauncherTellFailed = "MacLauncherTellFailed"
+	TagMacLauncherEnded      = "MacLauncherEnded"
+	TagMacLauncherGoFailed   = "MacLauncherGoFailed"
+	TagMacRunCancelled       = "MacRunCancelled"
+	TagMacSignalFailed       = "MacSignalFailed"
+	TagMacNoICMP             = "MacNoICMP"
 )
 
 // Options say how the namespace is started.
@@ -60,22 +83,16 @@ type Options struct {
 	// is Stdin, which must then be a terminal (the slave side of a pty). Without it the
 	// application stays in Tube's session and process group, on Tube's terminal.
 	Terminal bool
+	// Version is Tube's version, which macOS's helper must have too (docs/SPEC.md §19.11);
+	// Linux does not use it.
+	Version string
 	// TempDir is a folder of Tube's for the keeper's files (a resolv.conf that is mounted
 	// over the machine's); "" when there is none, which works only on a machine whose
 	// resolv.conf leads into a folder that the keeper covers (docs/SPEC.md §8.4).
 	TempDir string
 }
 
-// Sandbox is a running keeper and the device it made. It is declared, with its methods
-// (Configure, Run, Signal, Wait, Device and Close) and Start, in the file of each system:
-// sandbox_linux.go, sandbox_darwin.go.
-
-// Check starts a keeper that only makes the namespace and the device, and ends it: it says
-// whether this machine allows what Tube needs (docs/SPEC.md §8.8).
-func Check(ctx context.Context) error {
-	s, err := Start(ctx, Options{})
-	if err != nil {
-		return err
-	}
-	return s.Close()
-}
+// Sandbox is a running application and its device. It is declared, with its methods
+// (Configure, Run, Signal, Wait, Device and Close), Start and Check, in the file of each system:
+// sandbox_linux.go, sandbox_darwin.go. Check says whether this machine allows what Tube needs
+// (docs/SPEC.md §8.8, §19.11).

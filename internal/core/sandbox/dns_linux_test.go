@@ -241,7 +241,7 @@ func TestLookupGoesThroughTheDevice(t *testing.T) {
 }
 
 func TestGetent(t *testing.T) {
-	getent := lookPath(t, "getent")
+	getent := programPath(t, "getent")
 	r := startSandbox(t, getent, []string{"getent", "hosts", "tube-test.example"})
 	r.peer.AnswerDNS(lookupNames)
 	r.configure(t, withDNS(addrs("10.9.0.1")))
@@ -358,7 +358,7 @@ func TestTheKeepersVariablesStayInside(t *testing.T) {
 	if want := []string{"A=1", keeperTmpVar + "=/tmp/k"}; !slices.Equal(env, want) {
 		t.Errorf("the keeper's environment is %q, want %q", env, want)
 	}
-	r := startSandbox(t, lookPath(t, "env"), []string{"env"})
+	r := startSandbox(t, programPath(t, "env"), []string{"env"})
 	r.configure(t, network4)
 	r.run(t)
 	if out := r.output(t); strings.Contains(out, keeperVarPrefix) {

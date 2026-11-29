@@ -435,7 +435,7 @@ func TestTheErrorOfTheReaderStartsAtStart(t *testing.T) {
 
 func TestCheck(t *testing.T) {
 	nstest.Require(t)
-	if err := Check(context.Background()); err != nil {
+	if err := Check(context.Background(), "test"); err != nil {
 		t.Errorf("Check: %v", err)
 	}
 }

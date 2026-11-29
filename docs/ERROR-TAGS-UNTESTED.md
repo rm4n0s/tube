@@ -22,6 +22,14 @@ Every error Tag has a test that asserts its route (CLAUDE.md "Definition of done
 - `HelperProcessesFailed`: the `kern.proc.all` sysctl does not fail for a reader with the memory to hold its answer
 - `HelperSocketModeFailed`: `chmod` by root of the socket that `listen` just made does not fail
 - `KeeperMountPrivateFailed`: the keeper owns its new mount namespace, and making its mounts private there does not fail
+- `MacDeviceFailed`: making non-blocking (`fcntl`) the descriptor of the device that the helper just handed over does not fail
+- `MacLauncherGoFailed`: the launcher keeps its end of the pipe open until it has read "go"; the write fails only when the launcher died between its probe and that write, a moment that a test cannot hit
+- `MacLauncherGroupFailed`: `setregid` to the process's own effective group, which a setgid launcher has, does not fail
+- `MacLauncherNoDeadline`: setting the deadline of a unix socket that was just connected does not fail
+- `MacLauncherPipeFailed`: `pipe` fails only when the process is out of descriptors, which a test cannot cause without breaking the rest of the test process
+- `MacLauncherProbeFailed`: sending the probe fails only when the machine has no route to 192.0.2.1 at all (no default route); a test does not remove the machine's routes
+- `MacLauncherTellFailed`: the pipe to a launcher that was just started takes the 49 bytes of the header at once, unless the launcher already died, a moment that a test cannot hit
+- `MacSignalFailed`: a signal from Tube to its own child fails only with `ErrProcessDone`, which is not an error
 - `NetlinkBindFailed`: binding a netlink socket with port id 0 lets the kernel choose a free one, which does not fail
 - `NetlinkSocketFailed`: `socket(AF_NETLINK, SOCK_RAW, NETLINK_ROUTE)` fails only when the process is out of file descriptors or memory, which a test cannot cause without breaking the rest of the test process
 - `ProfileMetaEncodeFailed`: `json.MarshalIndent` of `meta`, a struct of strings, an int and times, cannot fail

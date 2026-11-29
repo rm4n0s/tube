@@ -45,3 +45,23 @@ func TestHelperOptions(t *testing.T) {
 		}
 	})
 }
+
+// TestNoICMPOnMacOS: ping and its kin are refused before anything is asked or connected (D40),
+// with 125.
+func TestNoICMPOnMacOS(t *testing.T) {
+	for _, name := range []string{"ping", "/sbin/ping6", "traceroute"} {
+		t.Run(name, func(t *testing.T) {
+			var errOut bytes.Buffer
+			stdin, stdout, read := streams(t)
+			if got := run(context.Background(), []string{"--profile", "x", name, "-c", "1", "127.0.0.1"}, os.LookupEnv, stdin, stdout, &errOut); got != statusFailed {
+				t.Errorf("status = %d", got)
+			}
+			if out := read(); out != "" {
+				t.Errorf("stdout = %q", out)
+			}
+			if !strings.Contains(errOut.String(), "(MacNoICMP)") || strings.Count(errOut.String(), "\n") != 1 {
+				t.Errorf("stderr = %q", errOut.String())
+			}
+		})
+	}
+}

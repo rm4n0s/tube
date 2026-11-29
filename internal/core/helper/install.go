@@ -87,14 +87,15 @@ type Paths struct {
 	PfConf string
 }
 
-// DefaultPaths are the Paths of the helper that `sudo tube --install-helper` installs.
+// DefaultPaths are the Paths of the helper that `sudo tube --install-helper` installs. Its socket
+// is helperwire.Socket, which is the test helper's in a build of the root tests.
 func DefaultPaths() Paths {
 	return Paths{
 		Label:        "io.github.rm4n0s.tube.helper",
 		Dir:          "/Library/PrivilegedHelperTools/io.github.rm4n0s.tube",
 		ConfigFile:   "/Library/Application Support/io.github.rm4n0s.tube/helper.json",
 		Plist:        "/Library/LaunchDaemons/io.github.rm4n0s.tube.helper.plist",
-		Socket:       "/var/run/io.github.rm4n0s.tube.sock",
+		Socket:       helperwire.Socket,
 		Log:          "/Library/Logs/io.github.rm4n0s.tube/helper.log",
 		GroupPrefix:  "_tube",
 		AnchorPrefix: "com.apple/tube.",

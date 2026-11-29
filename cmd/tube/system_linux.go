@@ -18,6 +18,9 @@ const (
 	ioctlSetTermios = unix.TCSETS
 )
 
+// runLauncher does nothing: Linux has no launcher (docs/SPEC.md §19.8 is macOS's).
+func runLauncher() {}
+
 // runKeeper runs the keeper, and ends the process, when this binary was started again inside
 // the namespace (docs/SPEC.md §8.1).
 func runKeeper() {

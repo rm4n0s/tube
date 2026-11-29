@@ -249,23 +249,51 @@ func ParseUDP4(packet []byte) (src, dst netip.AddrPort, payload []byte, ok bool)
 	return src, dst, udp[udpHeaderLen:length], true
 }
 
-// protoTCP is the protocol number of TCP; tcpSYN is its SYN flag; tcpOptMSS is the kind of the
+// protoTCP is the protocol number of TCP; tcpSYN and tcpACK are its flags; tcpOptMSS is the kind of the
 // maximum segment size option.
 const (
 	protoTCP  = 6
 	tcpSYN    = 0x02
+	tcpACK    = 0x10
 	tcpOptMSS = 2
 )
 
 // SYN4 builds an IPv4 packet with a TCP SYN from src to dst that offers the maximum segment size
 // mss (the only option), with a correct checksum.
 func SYN4(src, dst netip.AddrPort, mss uint16) []byte {
+	return syn4(src, dst, 1000, 0, tcpSYN, mss)
+}
+
+// SYNACK4 builds the answer to a TCP SYN over IPv4: a SYN-ACK from its destination to its
+// source that acknowledges its sequence number and offers the maximum segment size mss, with a
+// correct checksum. It is nil when syn is not a TCP SYN of IPv4 without ACK.
+func SYNACK4(syn []byte, mss uint16) []byte {
+	if Version(syn) != 4 || len(syn) < ipv4HeaderLen || syn[9] != protoTCP {
+		return nil
+	}
+	headerLen := int(syn[0]&0x0f) * 4
+	if headerLen < ipv4HeaderLen || len(syn) < headerLen+20 {
+		return nil
+	}
+	tcp := syn[headerLen:]
+	if tcp[13]&(tcpSYN|tcpACK) != tcpSYN {
+		return nil
+	}
+	src := netip.AddrPortFrom(Src(syn), binary.BigEndian.Uint16(tcp[0:]))
+	dst := netip.AddrPortFrom(Dst(syn), binary.BigEndian.Uint16(tcp[2:]))
+	return syn4(dst, src, 5000, binary.BigEndian.Uint32(tcp[4:])+1, tcpSYN|tcpACK, mss)
+}
+
+// syn4 builds an IPv4 packet with a TCP segment of the flags, the sequence and the
+// acknowledgement numbers, and the MSS option.
+func syn4(src, dst netip.AddrPort, seq, ack uint32, flags byte, mss uint16) []byte {
 	tcp := make([]byte, 24)
 	binary.BigEndian.PutUint16(tcp[0:], src.Port())
 	binary.BigEndian.PutUint16(tcp[2:], dst.Port())
-	binary.BigEndian.PutUint32(tcp[4:], 1000) // the sequence number
-	tcp[12] = 6 << 4                          // 6 words of header
-	tcp[13] = tcpSYN
+	binary.BigEndian.PutUint32(tcp[4:], seq)
+	binary.BigEndian.PutUint32(tcp[8:], ack)
+	tcp[12] = 6 << 4 // 6 words of header
+	tcp[13] = flags
 	binary.BigEndian.PutUint16(tcp[14:], 65535) // the window
 	tcp[20], tcp[21] = tcpOptMSS, 4
 	binary.BigEndian.PutUint16(tcp[22:], mss)

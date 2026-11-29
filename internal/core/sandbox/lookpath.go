@@ -27,8 +27,14 @@ const maxNameInError = 255
 // LookPath finds the application in PATH, as a shell would, and returns its absolute path. A
 // name with a slash is a path, which is only made absolute: whether it exists and can be
 // executed is told when it is started (SandboxAppNotFound, SandboxAppNotExecutable). A
-// relative folder in PATH is never used.
+// relative folder in PATH is never used. On macOS a name that is not in PATH is looked for in
+// the folders of applications (docs/SPEC.md §19.8).
 func LookPath(name string) (string, error) {
+	return lookPath(name, appDirs())
+}
+
+// lookPath is LookPath with the folders of applications given.
+func lookPath(name string, dirs []string) (string, error) {
 	var path string
 	var err error
 	if strings.Contains(name, "/") {
@@ -37,6 +43,8 @@ func LookPath(name string) (string, error) {
 		path, err = exec.LookPath(name)
 		if err == nil {
 			path, err = filepath.Abs(path)
+		} else if app, ok := findApp(name, dirs); ok {
+			path, err = app, nil
 		}
 	}
 	if err != nil {

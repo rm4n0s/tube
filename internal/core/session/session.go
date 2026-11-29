@@ -154,7 +154,7 @@ func (s *Session) start(ctx context.Context) error {
 	}
 	s.tmp = tmp
 	so := sandbox.Options{
-		Path: s.opts.Path, Argv: s.opts.Argv, Env: s.env(), TempDir: tmp,
+		Path: s.opts.Path, Argv: s.opts.Argv, Env: s.env(), TempDir: tmp, Version: s.opts.Sandbox.Version,
 		Dir: s.opts.Sandbox.Dir, Exe: s.opts.Sandbox.Exe, Terminal: s.opts.Sandbox.Terminal,
 		StepTimeout: s.opts.Sandbox.StepTimeout, KillDelay: s.opts.Sandbox.KillDelay,
 		Stdin: s.opts.Sandbox.Stdin, Stdout: s.opts.Sandbox.Stdout, Stderr: s.opts.Sandbox.Stderr,

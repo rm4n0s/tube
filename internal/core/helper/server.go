@@ -28,13 +28,12 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// The Tags of the helper's refusals, which Tube gets in a failed message.
+// The Tags of the helper's refusals, which Tube gets in a failed message. The two that Tube
+// tells apart are helperwire's: TagOtherVersion and TagNoFreeSlot.
 const (
-	TagOtherVersion  = "HelperOtherVersion"
 	TagHelloFirst    = "HelperHelloFirst"
 	TagAlreadyOpen   = "HelperAlreadyOpen"
 	TagNotOpen       = "HelperNotOpen"
-	TagNoFreeSlot    = "HelperNoFreeSlot"
 	TagAdmitRefused  = "HelperAdmitRefused"
 	TagUnexpected    = "HelperUnexpected"
 	TagRandomFailed  = "HelperRandomFailed"
@@ -381,7 +380,7 @@ func (s *Server) message(ctx context.Context, c *conn, m helperwire.Message) (he
 	switch m.Type {
 	case helperwire.TypeHello:
 		if m.Version != s.opts.Version {
-			return helperwire.Message{}, -1, errors.New(TagOtherVersion, "the helper is another version than Tube", "helper", s.opts.Version, "tube", m.Version)
+			return helperwire.Message{}, -1, errors.New(helperwire.TagOtherVersion, "the helper is another version than Tube", "helper", s.opts.Version, "tube", m.Version)
 		}
 		c.hello = true
 		return helperwire.Message{Type: helperwire.TypeWelcome, Seq: m.Seq, Version: s.opts.Version}, -1, nil
@@ -444,7 +443,7 @@ func (s *Server) open(ctx context.Context, c *conn, m helperwire.Message) (helpe
 		}
 	}
 	if sl == nil {
-		return helperwire.Message{}, -1, errors.New(TagNoFreeSlot, "every slot of the helper is in use", "slots", len(s.slots))
+		return helperwire.Message{}, -1, errors.New(helperwire.TagNoFreeSlot, "every slot of the helper is in use", "slots", len(s.slots))
 	}
 	rules, err := helperwire.RulesOver(helperwire.Slot{N: sl.N, GID: sl.GID})
 	if err != nil {

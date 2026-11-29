@@ -38,6 +38,8 @@ const (
 )
 
 func main() {
+	// A launcher looks at nothing before it is one (docs/SPEC.md §19.8).
+	runLauncher()
 	runKeeper()
 	runHelper()
 	os.Exit(run(context.Background(), os.Args[1:], os.LookupEnv, os.Stdin, os.Stdout, os.Stderr))
@@ -111,7 +113,11 @@ func (c cli) run(ctx context.Context, args []string) int {
 	// The application is looked for before anything else (docs/SPEC.md §8.5); App.Run finds it
 	// again.
 	if len(f.target) > 0 {
-		if _, err := sandbox.LookPath(f.target[0]); err != nil {
+		path, err := sandbox.LookPath(f.target[0])
+		if err != nil {
+			return c.fail(err)
+		}
+		if err := sandbox.CheckApplication(path); err != nil {
 			return c.fail(err)
 		}
 	}
@@ -120,7 +126,7 @@ func (c cli) run(ctx context.Context, args []string) int {
 			return c.fail(err)
 		}
 	}
-	if err := sandbox.Check(ctx); err != nil {
+	if err := sandbox.Check(ctx, app.Version()); err != nil {
 		return c.fail(err)
 	}
 	opts := app.Options{Env: c.env, Argv: f.target, Lines: c.stderr}

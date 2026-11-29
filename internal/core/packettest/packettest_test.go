@@ -3,6 +3,7 @@
 package packettest
 
 import (
+	"encoding/binary"
 	"net/netip"
 	"testing"
 )
@@ -121,10 +122,24 @@ func TestSYN4(t *testing.T) {
 	if !ok || sp != 40000 || dp != 8080 || ack || mss != 1380 {
 		t.Errorf("SYNMSS4 = %d, %d, %v, %d, %v", sp, dp, ack, mss, ok)
 	}
-	synack := append([]byte(nil), packet...)
-	synack[20+13] |= 0x10
-	if _, _, ack, _, ok := SYNMSS4(synack); !ok || !ack {
-		t.Errorf("SYNMSS4 of a SYN-ACK = ack %v, ok %v", ack, ok)
+	synack := SYNACK4(packet, 1300)
+	if Checksum(synack[:20]) != 0 || Src(synack) != dst.Addr() || Dst(synack) != src.Addr() {
+		t.Error("the SYN-ACK's IPv4 header is wrong")
+	}
+	pseudo = []byte{10, 9, 0, 1, 10, 9, 0, 2, 0, protoTCP, 0, 24}
+	if Checksum(append(pseudo, synack[20:]...)) != 0 {
+		t.Error("the SYN-ACK's TCP checksum is wrong")
+	}
+	if got := binary.BigEndian.Uint32(synack[20+8:]); got != 1001 {
+		t.Errorf("the SYN-ACK acknowledges %d", got)
+	}
+	if sp, dp, ack, mss, ok := SYNMSS4(synack); !ok || sp != 8080 || dp != 40000 || !ack || mss != 1300 {
+		t.Errorf("SYNMSS4 of the SYN-ACK = %d, %d, %v, %d, %v", sp, dp, ack, mss, ok)
+	}
+	for name, p := range map[string][]byte{"a SYN-ACK": synack, "a UDP datagram": UDP4(src, dst, nil), "cut": packet[:30], "nothing": nil} {
+		if SYNACK4(p, 1300) != nil {
+			t.Errorf("%s is answered with a SYN-ACK", name)
+		}
 	}
 	noMSS := append([]byte(nil), packet...)
 	noMSS[20+20] = 1 // a no-operation option, then an option that is cut

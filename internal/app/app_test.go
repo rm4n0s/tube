@@ -229,7 +229,7 @@ func TestRunAProgramThatIsNotThere(t *testing.T) {
 	tun := vpntest.NewTunnel(fakeNetwork)
 	a.setTunnel(tun, profiles.Profile{ID: "0123456789abcdef", Name: "fake"})
 	status, err := a.Run(context.Background())
-	errtest.Route(t, err, "LookPath.SandboxLookPathFailed")
+	errtest.Route(t, err, "LookPath->lookPath.SandboxLookPathFailed")
 	if status != 127 || !tun.Closed() {
 		t.Errorf("the status is %d, the tunnel closed: %v", status, tun.Closed())
 	}

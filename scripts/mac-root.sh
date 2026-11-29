@@ -32,7 +32,7 @@ if [[ $# -gt 0 ]]; then
 fi
 
 # The packages that have root tests.
-packages=(./internal/core/helper)
+packages=(./internal/core/helper ./cmd/tube)
 
 out="$(mktemp -d "${TMPDIR:-/tmp}/tube-mac-root.XXXXXX")"
 trap 'rm -rf "$out"' EXIT
@@ -46,8 +46,15 @@ failed=0
 for p in "${packages[@]}"; do
 	bin="$out/$(basename "$p").test"
 	echo "== running the root tests of $p (sudo)"
+	args=(-test.v -test.count=1 -test.timeout=5m)
+	if [[ ${#run[@]} -gt 0 ]]; then
+		args+=("${run[@]}")
+	elif [[ "$p" == ./cmd/tube ]]; then
+		# Only its root tests: the others are the user's, in the plain go test.
+		args+=(-test.run AsRoot)
+	fi
 	# Each test binary runs in its package's folder, as go test runs it.
-	if ! (cd "$p" && sudo "$bin" -test.v -test.count=1 -test.timeout=5m "${run[@]+"${run[@]}"}"); then
+	if ! (cd "$p" && sudo "$bin" "${args[@]}"); then
 		failed=1
 	fi
 done

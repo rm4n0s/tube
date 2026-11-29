@@ -113,8 +113,8 @@ func startProbeWith(t *testing.T, change func(*Options), probe string, args ...s
 	return startSandboxWith(t, change, exe, append([]string{"probe"}, args...), sandboxtest.ProbeEnv(probe))
 }
 
-// lookPath finds a program for a test, and skips the test when it is not installed.
-func lookPath(t *testing.T, name string) string {
+// programPath finds a program for a test, and skips the test when it is not installed.
+func programPath(t *testing.T, name string) string {
 	t.Helper()
 	path, err := exec.LookPath(name)
 	if err != nil {
@@ -273,7 +273,7 @@ func TestPing(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ping := lookPath(t, "ping")
+			ping := programPath(t, "ping")
 			for _, answer := range []bool{true, false} {
 				r := startSandbox(t, ping, []string{"ping", "-c", "1", "-W", "2", tt.to})
 				r.peer.AnswerPings(answer)
@@ -294,7 +294,7 @@ func TestPing(t *testing.T) {
 }
 
 func TestExitCodes(t *testing.T) {
-	sh := lookPath(t, "sh")
+	sh := programPath(t, "sh")
 	tests := []struct {
 		script string
 		want   ExitStatus
@@ -346,7 +346,7 @@ func keeperRoute(t *testing.T, meta map[string]any, want string) {
 }
 
 func TestRunTwice(t *testing.T) {
-	r := startSandbox(t, lookPath(t, "sleep"), []string{"sleep", "30"})
+	r := startSandbox(t, programPath(t, "sleep"), []string{"sleep", "30"})
 	r.configure(t, network4)
 	if err := r.s.Run(context.Background()); err != nil {
 		t.Fatal(err)
@@ -370,7 +370,7 @@ func TestRunWithoutAnApplication(t *testing.T) {
 }
 
 func TestRunRefusesBadIDs(t *testing.T) {
-	r := startSandbox(t, lookPath(t, "true"), []string{"true"})
+	r := startSandbox(t, programPath(t, "true"), []string{"true"})
 	m, _, err := r.s.exchange(context.Background(), &message{Type: msgRun, UID: -7, GID: -7}, msgStarted)
 	if err != nil {
 		t.Fatal(err)

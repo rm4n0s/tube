@@ -514,3 +514,25 @@ The log of the finished steps of `docs/IMPLEMENTATION.md`, in order (its rule 11
   - The helper's refusal reaches Tube as `HelperRefused`, with the helper's Tag in its metadata: a Tag is a literal at one place.
   - The three helper options go alone (`TubeHelperOptionAlone`).
   - 16 Tags that no test can make happen are in `docs/ERROR-TAGS-UNTESTED.md` (failures of launchd, Directory Services and the kernel that a test cannot cause without touching the machine; `HelperBootstrapFailed` would need a broken label, which would make `launchctl bootout` act on the whole system domain).
+
+## Step 8.5: A run on macOS
+- Date: 2026-11-29
+- What was done:
+  - `internal/core/sandbox` for darwin: `Start` (the `hello` and `open` of §19.5, the utun device that the helper sends), `Configure`, `Run` (the launcher with its 49-byte header on descriptor 3, the probe waited for on the device, then the byte `g`), `Signal`, `Wait`, `Close`, with the terminal and the pseudo-terminal of §8.5; `Check` is the `hello` of §19.11 with the version and a free slot. `Utun`: the 4 bytes of the family, the `Rewriter` of step 8.3, the probe kept from the pump, `SetReadDeadline`.
+  - The launcher (`launch_darwin.go`, §19.8): first in `main`, when the effective group is not the real group; admitted by the helper with the slot's token, its group made the real and saved one, the probe sent, the application exec'd on `g`.
+  - Applications in `/Applications` and `~/Applications` found by name (`lookapp*.go`) when they are not in `PATH`.
+  - D40: `MacNoICMP` for `ping`, `ping6`, `traceroute`, `traceroute6` and `mtr`, before anything is asked or connected.
+  - `helperwire.Socket`: the real helper's socket, or the test helper's with the tag `tube_mac_root`.
+  - `packettest.SYNACK4`, the answer to a SYN, for the peer of the root tests.
+  - `scripts/mac-root.sh` runs the root tests of `internal/core/helper` and, of `cmd/tube`, only those named `AsRoot`.
+- Tests: with a fake helper over a socket pair: every step of `Start`, `Configure` and `Run` and their refusals; the probe (no probe, a wrong nonce, the launcher ended, the rules gone before the probe, the launcher killed by the helper or by someone else); `Wait` (a signal, `broken`, killed then `broken`, the helper lost); `Close` of an application that ignores SIGTERM; the device; the launcher's failures; the applications' folders. Root tests (`cmd/tube/root_darwin_test.go`, tag `tube_mac_root`), with the test helper installed and a peer that plays the VPN on the device: UDP and TCP answered through the tunnel, the packets in the pump with the tunnel's address; nothing before `configure` (a process of the group reaches neither the peer nor the loopback, and `Run` ends with `MacProbeNotSeen`, the application not started); nothing after the tunnel ended (no packet, the rules keep the route into the dead device); Tube killed (a Tube of the test run as the user who ran `sudo`, whose application cannot take another group: the rules of a run that is over, the application stopped although it ignores SIGTERM); the anchor flushed (`MacRulesGone`, status 125, the application dead); the anchor flushed before the start (`MacProbeNotSeen`, the application never runs).
+- Checks: `scripts/checks.sh` on the Mac passed, and `golangci-lint` over the tag `tube_mac_root`. `scripts/linux-vm-tests.sh`: all test binaries passed in the VM. `scripts/mac-root.sh` passed (run by the user in the Terminal panel); afterwards nothing of the test helper was left. No `openvpn` or `tube` process was left.
+- Proofs: none (the root tests show the run)
+- Manual checks: none
+- Differences from the plan or the spec (SPEC §19.8, §19.10, §19.11 and §19.13 updated):
+  - Tube's macOS Tags begin with `Mac` (`MacProbeNotSeen`, `MacRulesGone`, `MacHelperLost`, ...); the two Tags of the wire, `MacHelperOtherVersion` and `MacNoFreeSlot`, are constants of `helperwire`.
+  - `MacProbeNotSeen` also when the watchdog killed the launcher before its probe, with the helper's reason in its metadata.
+  - The launcher's failures each have a Tag of their own (`MacLauncherNoHeader`, `MacLauncherNoDeadline` besides the plan's).
+  - `SandboxUnsupported` was removed: nothing made it any more.
+  - The fake helper's tests wait until the application said it runs before they signal it: a signal that comes while the launcher is still in its exec was lost once on macOS (the process lived on after a SIGKILL that `kill` reported sent). Tube's own `Close` does not depend on one signal: the SIGKILL follows the SIGTERM, and the helper stops the group when the run ends.
+  - 8 Tags that no test can make happen are in `docs/ERROR-TAGS-UNTESTED.md` (failures of the kernel on a pipe, a socket or a signal).

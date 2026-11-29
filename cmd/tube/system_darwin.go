@@ -12,6 +12,7 @@ import (
 	"github.com/rm4n0s/tube/internal/app"
 	"github.com/rm4n0s/tube/internal/core/helper"
 	"github.com/rm4n0s/tube/internal/core/helperwire"
+	"github.com/rm4n0s/tube/internal/core/sandbox"
 	"golang.org/x/sys/unix"
 )
 
@@ -20,6 +21,14 @@ const (
 	ioctlGetTermios = unix.TIOCGETA
 	ioctlSetTermios = unix.TIOCSETA
 )
+
+// runLauncher runs the launcher, and ends the process, when this binary is a launcher of the
+// helper: its effective group is not its real group (docs/SPEC.md §19.8).
+func runLauncher() {
+	if sandbox.IsLauncher() {
+		os.Exit(sandbox.LauncherMain())
+	}
+}
 
 // runKeeper does nothing: macOS has no keeper (docs/SPEC.md §19).
 func runKeeper() {}
