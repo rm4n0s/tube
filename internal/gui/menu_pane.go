@@ -24,6 +24,7 @@ const (
 	keyPaneInBin    = "pane.in-bin"
 	keyPaneInstall  = "pane.install"
 	keyPaneUpdate   = "pane.update"
+	keyPaneOpen     = "pane.open"
 	keyPaneRemove   = "pane.remove"
 )
 
@@ -50,6 +51,8 @@ type PaneActions struct {
 	Install func(appID string, spec desk.Spec, update bool)
 	// Remove removes a launcher, after a question.
 	Remove func(l desk.Launcher)
+	// Open starts the application through Tube, as its launcher does.
+	Open func(app desk.App)
 	// IconError is called when the icon could not be made or drawn.
 	IconError func(err error)
 	// Busy says that an install, an update or a remove runs: the buttons take no click.
@@ -60,7 +63,7 @@ type PaneActions struct {
 // (docs/SPEC.md §21.6): the icon as it will be installed, the name, the program, the fields
 // "Name in the menu" and "Launcher name", the marks "In the application menu" and "In the bin
 // folder", what there is to say, and the buttons. Install is for a launcher name that the
-// application has no launcher of; Update and Remove are for one that it has.
+// application has no launcher of; Update, Open and Remove are for one that it has.
 type LauncherPane struct {
 	m.StatefulWidget
 	desk     desk.Desktop
@@ -373,8 +376,8 @@ func (s *paneState) marks(bc m.BuildContext) []m.Widget {
 	}
 }
 
-// buttons are Install, for a launcher name that the application has no launcher of; Update and
-// Remove, for one that it has; and Remove alone, for a launcher that can only be removed.
+// buttons are Install, for a launcher name that the application has no launcher of; Update, Open
+// and Remove, for one that it has; and Remove alone, for a launcher that can only be removed.
 func (s *paneState) buttons() m.Widget {
 	w := s.Widget()
 	on := func(ok bool, fn func()) func() {
@@ -398,6 +401,9 @@ func (s *paneState) buttons() m.Widget {
 		return m.NewRow([]m.Widget{
 			m.NewFilledButtonIcon(on(somewhere, s.install), m.NewText("Update"),
 				m.FilledButtonIconOpts{Key: m.NewValueKey(keyPaneUpdate), Icon: m.NewIcon(m.Icons.Refresh())}),
+			m.NewSizedBox(nil, m.SizedBoxOpts{Width: m.Some(12.0)}),
+			m.NewOutlinedButtonIcon(on(w.actions.Open != nil, func() { w.actions.Open(*w.app) }), m.NewText("Open"),
+				m.OutlinedButtonIconOpts{Key: m.NewValueKey(keyPaneOpen), Icon: m.NewIcon(m.Icons.OpenInNew())}),
 			m.NewSizedBox(nil, m.SizedBoxOpts{Width: m.Some(12.0)}),
 			remove(l),
 		})

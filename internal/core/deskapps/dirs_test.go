@@ -33,6 +33,7 @@ func TestResolve(t *testing.T) {
 				Bin:              "/home/ada/.local/bin",
 				UserApplications: "/home/ada/.local/share/applications",
 				UserIcons:        "/home/ada/.local/share/icons/hicolor/scalable/apps",
+				UserIconTheme:    "/home/ada/.local/share/icons/hicolor",
 			},
 		},
 		{
@@ -49,6 +50,7 @@ func TestResolve(t *testing.T) {
 				Bin:              "/home/ada/bin",
 				UserApplications: "/data/home/applications",
 				UserIcons:        "/data/home/icons/hicolor/scalable/apps",
+				UserIconTheme:    "/data/home/icons/hicolor",
 				Path:             []string{"/usr/bin", "bin", "/home/ada/bin/"},
 			},
 		},
@@ -65,6 +67,7 @@ func TestResolve(t *testing.T) {
 				Bin:              "/home/ada/.local/bin",
 				UserApplications: "/home/ada/.local/share/applications",
 				UserIcons:        "/home/ada/.local/share/icons/hicolor/scalable/apps",
+				UserIconTheme:    "/home/ada/.local/share/icons/hicolor",
 			},
 		},
 	}

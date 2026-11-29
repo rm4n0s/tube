@@ -69,6 +69,19 @@ var tagSentences = []tagSentence{
 		format: "%q cannot be deleted.", keys: []string{"path"}, without: "A file of the launcher cannot be deleted.",
 	},
 	{tags: []string{launchers.TagLauncherListFailed}, format: "The launchers cannot be read."},
+	{
+		tags:   []string{launchers.TagLauncherIconThemeFailed},
+		format: "The time of the folder %q cannot be set, so the menu would not show the launcher's icon.", keys: []string{"dir"},
+		without: "The time of the folder of the icons cannot be set, so the menu would not show the launcher's icon.",
+	},
+	{
+		tags:   []string{TagDeskAppUnsupported},
+		format: "This application cannot run through Tube: %s.", keys: []string{"reason"}, without: "This application cannot run through Tube.",
+	},
+	{
+		tags:   []string{TagDeskOpenFailed},
+		format: "gtube (%q) cannot be started.", keys: []string{"gtube"}, without: "gtube cannot be started.",
+	},
 }
 
 // Explain is the sentence for the user about an error of the desk (docs/SPEC.md §21.6),

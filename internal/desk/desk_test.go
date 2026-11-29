@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/rm4n0s/tube/internal/core/errtest"
 )
@@ -559,5 +560,61 @@ func TestTheDeskIsSafeForSeveralGoroutines(t *testing.T) {
 	wg.Wait()
 	if got := d.desk.Snapshot(); len(got.Launchers) != 0 || len(got.Apps) != 6 {
 		t.Errorf("the snapshot at the end: %+v", got)
+	}
+}
+
+// Open runs this gtube with the application, as the launcher's program does (docs/SPEC.md
+// §21.6), and does not wait for it.
+func TestOpenStartsTheApplicationThroughGtube(t *testing.T) {
+	d := newDesktop(t)
+	out := d.path("gtube-was-run")
+	// A gtube of the test: it writes its arguments, one a line, and ends.
+	fake := d.file(t, 0o755, "#!/bin/sh\nprintf '%s\\n' \"$@\" > '"+out+".tmp' && mv '"+out+".tmp' '"+out+"'\n", "fake", "gtube")
+	d.desk = d.open(t, fake)
+	d.scan(t)
+
+	if err := d.desk.Open(context.Background(), "firefox.desktop"); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		data, err := os.ReadFile(out)
+		if err == nil {
+			if want := "--\n" + d.path("usr", "bin", "firefox") + "\n"; string(data) != want {
+				t.Errorf("gtube was run with:\n%s\nwant\n%s", data, want)
+			}
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("gtube was not run: %v", err)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestOpenErrors(t *testing.T) {
+	d := newDesktop(t)
+	d.scan(t)
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	tests := []struct {
+		name  string
+		desk  *Desk
+		ctx   context.Context
+		appID string
+		route string
+	}{
+		{"an application that is not in the list", d.desk, context.Background(), "none.desktop", "Desk.Open->state.app.DeskAppNotFound"},
+		{"a Flatpak application", d.desk, context.Background(), "boxed.desktop", "Desk.Open.DeskAppUnsupported"},
+		{"a context that has ended", d.desk, cancelled, "firefox.desktop", "Desk.Open.DeskOpenCancelled"},
+		{"a gtube that is not there", d.open(t, d.path("nowhere", "gtube")), context.Background(), "firefox.desktop", "Desk.Open.DeskOpenFailed"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := tt.desk.Scan(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			errtest.Route(t, tt.desk.Open(tt.ctx, tt.appID), tt.route)
+		})
 	}
 }

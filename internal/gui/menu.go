@@ -262,6 +262,27 @@ func (s *menuState) install(appID string, spec desk.Spec, update bool) {
 	})
 }
 
+// open starts the application through Tube, as its launcher does: the new gtube asks for the VPN
+// in a window of its own.
+func (s *menuState) open(a desk.App) {
+	if s.busy {
+		return
+	}
+	d := s.Widget().desk
+	s.act(func() {})
+	s.GoErr(func(ctx context.Context) error {
+		return d.Open(ctx, a.ID)
+	}, func(err error) {
+		s.SetState(func() {
+			if err != nil {
+				s.setError(err)
+				return
+			}
+			s.setMessage("Opening " + a.Name + " through Tube: select the VPN in its window.")
+		})
+	})
+}
+
 // removeQuestion is the question before a launcher is removed.
 func removeQuestion(l desk.Launcher) string {
 	if l.Broken == "" && l.InMenu {
@@ -400,7 +421,7 @@ func (s *menuState) sides(bc m.BuildContext, list, pane m.Widget) m.Widget {
 // paneActions are what a pane calls.
 func (s *menuState) paneActions(icon string) PaneActions {
 	return PaneActions{
-		Install: s.install, Remove: s.askRemove, Busy: s.busy,
+		Install: s.install, Remove: s.askRemove, Open: s.open, Busy: s.busy,
 		IconError: func(err error) { s.iconFailed(icon, err) },
 	}
 }

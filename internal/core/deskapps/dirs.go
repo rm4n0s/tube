@@ -36,6 +36,10 @@ type Dirs struct {
 	// UserIcons is the user's folder of scalable icons,
 	// $XDG_DATA_HOME/icons/hicolor/scalable/apps.
 	UserIcons string
+	// UserIconTheme is the user's folder of the hicolor theme, $XDG_DATA_HOME/icons/hicolor,
+	// which holds UserIcons. The desktops look into it again when its time of change changes
+	// (docs/SPEC.md §21.4).
+	UserIconTheme string
 	// Path are the folders of PATH, in its order, without the empty ones.
 	Path []string
 }
@@ -81,6 +85,7 @@ func Resolve(env storage.Env) (Dirs, error) {
 		Bin:              orDefault("XDG_BIN_HOME", ".local", "bin"),
 		UserApplications: filepath.Join(dataHome, "applications"),
 		UserIcons:        filepath.Join(dataHome, "icons", "hicolor", "scalable", "apps"),
+		UserIconTheme:    filepath.Join(dataHome, "icons", "hicolor"),
 	}
 	for _, dir := range dataDirs {
 		d.Applications = append(d.Applications, filepath.Join(dir, "applications"))

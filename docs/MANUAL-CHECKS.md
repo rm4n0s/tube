@@ -277,6 +277,21 @@ go build -o gtube ./cmd/gtube
 
 Expected: (1) a green line says `Installed tube-firefox: look for "Firefox (Tube)" in the menu.`, and the row of Firefox says `in the menu`; (2) the menu has `Firefox (Tube)`, with Firefox's icon and Tube's logo on it, beside the normal Firefox; (3) Tube's Firefox shows the VPN's address and the normal one the machine's own; the window of gtube goes to the tray when it is closed while Firefox runs; (4) a green line says `Removed tube-firefox.`, the entry is gone from the menu, and the three files are gone.
 
+## Fix (2026-11-29): the launcher's icon in the menu, and Open
+
+You saw the menu show a launcher without the icon that gtube made. gtube now sets the time of change of `~/.local/share/icons/hicolor` after it writes or deletes an icon, which is what makes GTK, GNOME Shell and KDE look at that folder again. With the branch `fix/launcher-icon-and-open` built:
+
+```sh
+go build -o gtube ./cmd/gtube
+./gtube
+```
+
+1. Select an application that already has a launcher (or install one), and press `Update`.
+2. Within a few seconds, open the menu of the desktop and look at `<Application> (Tube)`.
+3. Back in `./gtube`, with the same application selected, press `Open` (beside `Update`).
+
+Expected: (2) the entry shows the application's icon with Tube's logo over its lower right corner, without logging out; (3) a green line says `Opening <Application> through Tube: select the VPN in its window.`, and the window `Tube: <program>` opens to select the VPN, while gtube's own window stays.
+
 ## Step 11.1: gtube installed with Soft
 
 With [Soft](https://github.com/rm4n0s/soft) installed:

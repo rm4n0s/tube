@@ -52,7 +52,7 @@ func TestCheckBoundariesReportsEachRule(t *testing.T) {
 	}
 	want := []string{
 		// cmd/tube may import the UI and the application, not gopenvpn-conn, and may not start programs
-		"rule 5 cmd/tube/main.go: os/exec may be imported only under internal/core/sandbox, internal/tui and internal/core/helper, and by tests",
+		"rule 5 cmd/tube/main.go: os/exec may be imported only under internal/core/sandbox, internal/tui, internal/core/helper and internal/desk, and by tests",
 		"rule 3 cmd/tube/main.go: only internal/core/vpn and internal/core/profiles may import github.com/rm4n0s/gopenvpn-conn/ovpn",
 		// rule 9
 		"rule 9 go.mod: the dependency github.com/evil/dependency is not one CLAUDE.md allows",
@@ -80,7 +80,7 @@ func TestCheckBoundariesReportsEachRule(t *testing.T) {
 		"rule 6 internal/core/nospdx/late.go: the first line is not // SPDX-License-Identifier: GPL-2.0-only",
 		"rule 6 internal/core/nospdx/nospdx.go: the first line is not // SPDX-License-Identifier: GPL-2.0-only",
 		// rules 3 and 5: the test file may start programs, but it may not import gopenvpn-conn
-		"rule 5 internal/core/session/bad.go: os/exec may be imported only under internal/core/sandbox, internal/tui and internal/core/helper, and by tests",
+		"rule 5 internal/core/session/bad.go: os/exec may be imported only under internal/core/sandbox, internal/tui, internal/core/helper and internal/desk, and by tests",
 		"rule 3 internal/core/session/bad.go: only internal/core/vpn and internal/core/profiles may import github.com/rm4n0s/gopenvpn-conn",
 		"rule 3 internal/core/session/session_test.go: only internal/core/vpn and internal/core/profiles may import github.com/rm4n0s/gopenvpn-conn/ovpn",
 		// rule 3: nothing imports vpnnet
@@ -95,6 +95,10 @@ func TestCheckBoundariesReportsEachRule(t *testing.T) {
 		"rule 5 internal/core/helper/helper_darwin.go: internal/core/helper starts only /sbin/pfctl, /sbin/ifconfig, /usr/bin/dscl, /bin/launchctl, each written as a string literal",
 		"rule 5 internal/core/helper/helper_darwin.go: internal/core/helper starts only /sbin/pfctl, /sbin/ifconfig, /usr/bin/dscl, /bin/launchctl, each written as a string literal",
 		"rule 5 internal/core/helper/helper_darwin.go: an exec.Cmd is made by hand; internal/core/helper starts programs only with exec.Command or exec.CommandContext",
+		// rule 5: the desk starts only its own gtube
+		"rule 5 internal/desk/open.go: internal/desk starts only its own gtube, exec.Command(d.opts.Gtube, ...)",
+		"rule 5 internal/desk/open.go: internal/desk starts only its own gtube, exec.Command(d.opts.Gtube, ...)",
+		"rule 5 internal/desk/open.go: internal/desk starts only its own gtube, exec.Command(d.opts.Gtube, ...)",
 		// rule 12: only cmd/tube imports the helper, and its files build only for macOS
 		"rule 12 internal/app/helper.go: only cmd/tube may import github.com/rm4n0s/tube/internal/core/helper",
 		"rule 12 internal/core/helper/loose.go: a file of internal/core/helper builds only for macOS (_darwin.go or //go:build darwin)",
@@ -110,7 +114,7 @@ func TestCheckBoundariesReportsEachRule(t *testing.T) {
 		"rule 13 internal/desk/desk.go: Glutter may be imported only under internal/gui and cmd/gtube, not github.com/rm4n0s/glutter/material here",
 		"rule 13 internal/desk/desk.go: only cmd/gtube may import github.com/rm4n0s/tube/internal/gui",
 		"rule 13 assets/embed.go: assets imports github.com/rm4n0s/tube/internal/core/sanitize; it imports nothing of Tube",
-		"rule 5 internal/gui/gui.go: os/exec may be imported only under internal/core/sandbox, internal/tui and internal/core/helper, and by tests",
+		"rule 5 internal/gui/gui.go: os/exec may be imported only under internal/core/sandbox, internal/tui, internal/core/helper and internal/desk, and by tests",
 		"rule 13 internal/gui/gui.go: internal/gui imports github.com/rm4n0s/tube/internal/core/profiles; of the core it may import only clock and sanitize",
 		// rule 13: gtube is for Linux only; a file named _linux.go and a file with the tag pass
 		"rule 13 cmd/gtube/main.go: a file of gtube builds only for Linux (_linux.go or //go:build linux)",

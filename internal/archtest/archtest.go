@@ -13,6 +13,7 @@ import (
 	"go/build/constraint"
 	"go/parser"
 	"go/token"
+	"go/types"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -239,6 +240,7 @@ func CheckBoundaries(root string) ([]Violation, error) {
 		out = append(out, checkLicense(f)...)
 		out = append(out, checkInvisible(f)...)
 		out = append(out, checkHelper(f)...)
+		out = append(out, checkDesk(f)...)
 		out = append(out, checkGtube(f)...)
 	}
 	for dep, line := range mod.direct {
@@ -288,6 +290,8 @@ func checkImports(f *sourceFile, module string) []Violation {
 	inHelper := strings.HasPrefix(f.rel, helperDir)
 	inGUI := strings.HasPrefix(f.rel, "internal/gui/")
 	inGtube := strings.HasPrefix(f.rel, "cmd/gtube/")
+	// The desk itself, not the packages below it (desktest).
+	inDesk := strings.HasPrefix(f.rel, deskDir) && !strings.Contains(strings.TrimPrefix(f.rel, deskDir), "/")
 	inAssets := strings.HasPrefix(f.rel, "assets/")
 
 	var out []Violation
@@ -339,8 +343,8 @@ func checkImports(f *sourceFile, module string) []Violation {
 			add(3, spec, "vpnnet of gopenvpn-conn is not used: "+path)
 		case isVPNLib && !inVPN && !inProfiles:
 			add(3, spec, "only internal/core/vpn and internal/core/profiles may import "+path)
-		case path == "os/exec" && !f.test && !inSandbox && !inTUI && !inHelper && !inTestSupport(f.rel):
-			add(5, spec, "os/exec may be imported only under internal/core/sandbox, internal/tui and internal/core/helper, and by tests")
+		case path == "os/exec" && !f.test && !inSandbox && !inTUI && !inHelper && !inDesk && !inTestSupport(f.rel):
+			add(5, spec, "os/exec may be imported only under internal/core/sandbox, internal/tui, internal/core/helper and internal/desk, and by tests")
 		case hasPathPrefix(path, module+"/"+strings.TrimSuffix(helperDir, "/")) && !inCmd && !inHelper:
 			add(12, spec, "only cmd/tube may import "+path)
 		}
@@ -409,6 +413,52 @@ func checkHelper(f *sourceFile) []Violation {
 			}
 			if program, ok := stringLiteral(x.Args[arg]); !ok || !slices.Contains(helperPrograms, program) {
 				out = append(out, Violation{Rule: 5, File: f.rel, Line: f.line(x.Pos()), Message: "internal/core/helper starts only " + strings.Join(helperPrograms, ", ") + ", each written as a string literal"})
+			}
+		}
+		return true
+	})
+	return out
+}
+
+// deskDir is the folder of the desk, which starts no program but the gtube that runs it (rule 5,
+// docs/SPEC.md §21.6 "Open").
+const deskDir = "internal/desk/"
+
+// deskProgram is the one program that the desk starts: the expression of its own gtube.
+const deskProgram = "d.opts.Gtube"
+
+// checkDesk checks a file of internal/desk (not of the packages below it) against rule 5: but in
+// a test, every program that it starts is its own gtube, d.opts.Gtube, with exec.Command.
+func checkDesk(f *sourceFile) []Violation {
+	if !strings.HasPrefix(f.rel, deskDir) || strings.Contains(strings.TrimPrefix(f.rel, deskDir), "/") || f.test {
+		return nil
+	}
+	execName := f.importName("os/exec")
+	if execName == "" {
+		return nil
+	}
+	var out []Violation
+	bad := func(pos token.Pos) {
+		out = append(out, Violation{Rule: 5, File: f.rel, Line: f.line(pos), Message: "internal/desk starts only its own gtube, exec.Command(" + deskProgram + ", ...)"})
+	}
+	ast.Inspect(f.ast, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.CompositeLit:
+			if sel, ok := x.Type.(*ast.SelectorExpr); ok && isPkg(sel.X, execName) && sel.Sel.Name == "Cmd" {
+				bad(x.Pos())
+			}
+		case *ast.SelectorExpr:
+			// Any use of the package but exec.Command (exec.CommandContext, exec.LookPath, ...).
+			if isPkg(x.X, execName) && x.Sel.Name != "Command" && x.Sel.Name != "Cmd" {
+				bad(x.Pos())
+			}
+		case *ast.CallExpr:
+			sel, ok := x.Fun.(*ast.SelectorExpr)
+			if !ok || !isPkg(sel.X, execName) || sel.Sel.Name != "Command" {
+				return true
+			}
+			if len(x.Args) == 0 || types.ExprString(x.Args[0]) != deskProgram {
+				bad(x.Pos())
 			}
 		}
 		return true

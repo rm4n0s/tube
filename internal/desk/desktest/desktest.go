@@ -99,7 +99,7 @@ func Picture(color string, badge bool) desk.Icon {
 // letterColor is the color of a launcher's icon for an application without an icon.
 const letterColor = "#15803d"
 
-// Calls are the calls of Scan, LauncherIcon, Install and Remove so far, in order, such as
+// Calls are the calls of Scan, LauncherIcon, Install, Remove and Open so far, in order, such as
 // "Install(firefox.desktop, tube-firefox, Firefox (Tube), menu, bin)". What only reads memory,
 // and the icons of the lists, are not recorded.
 func (f *Fake) Calls() []string {
@@ -338,6 +338,11 @@ func (f *Fake) Remove(ctx context.Context, name string) (left []string, err erro
 	f.mu.Unlock()
 	f.Emit()
 	return left, nil
+}
+
+// Open records the call; it starts nothing.
+func (f *Fake) Open(ctx context.Context, appID string) error {
+	return f.call(ctx, "Open", appID)
 }
 
 // Subscribe registers fn for Emit.

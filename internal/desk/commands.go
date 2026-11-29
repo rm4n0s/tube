@@ -4,7 +4,9 @@ package desk
 
 import (
 	"context"
+	"os/exec"
 	"path/filepath"
+	"syscall"
 
 	"github.com/rm4n0s/errors"
 	"github.com/rm4n0s/tube/assets"
@@ -24,6 +26,12 @@ const (
 	TagLauncherNameTaken = "LauncherNameTaken"
 	// TagLauncherNotFound is the Tag of a remove of a launcher that is not there.
 	TagLauncherNotFound = "LauncherNotFound"
+	// TagDeskAppUnsupported is the Tag of an Open of an application that gets no launcher.
+	TagDeskAppUnsupported = "DeskAppUnsupported"
+	// TagDeskOpenFailed is the Tag of a gtube that cannot be started for an Open.
+	TagDeskOpenFailed = "DeskOpenFailed"
+	// TagDeskOpenCancelled is the Tag of an Open whose context has ended before it started gtube.
+	TagDeskOpenCancelled = "DeskOpenCancelled"
 )
 
 // app finds an application of the last scan by the ID that the snapshots give.
@@ -201,7 +209,7 @@ func (d *Desk) Remove(ctx context.Context, name string) (left []string, err erro
 		if r.Name != name {
 			continue
 		}
-		paths, err := d.store.Remove(ctx, r)
+		paths, err := d.store.Remove(ctx, d.dirs, r)
 		if err != nil {
 			return nil, err
 		}
@@ -211,4 +219,34 @@ func (d *Desk) Remove(ctx context.Context, name string) (left []string, err erro
 		return left, d.reload(ctx)
 	}
 	return nil, errors.New(TagLauncherNotFound, "there is no launcher of this name", "name", name)
+}
+
+// Open starts the application through Tube, as its launcher does (docs/SPEC.md §21.6): this
+// gtube, with the application's program and the arguments of its entry, in a session of its own,
+// so that it lives on when the menu window is closed and a key of the terminal does not reach it.
+// The new gtube asks for the VPN in its own window; Open does not wait for it. An application that
+// gets no launcher is refused.
+func (d *Desk) Open(ctx context.Context, appID string) error {
+	a, err := d.current().app(appID)
+	if err != nil {
+		return err
+	}
+	if a.Unsupported != "" {
+		return errors.New(TagDeskAppUnsupported, "the application cannot run through Tube", "app", sanitize.Display(appID, maxPath), "reason", a.Unsupported)
+	}
+	if err := ctx.Err(); err != nil {
+		return errors.NewErr(TagDeskOpenCancelled, err)
+	}
+	// The same words as the launcher's program (launchers.Script): "--" ends gtube's options.
+	cmd := exec.Command(d.opts.Gtube, append([]string{"--", a.Program}, a.Args...)...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if err := cmd.Start(); err != nil {
+		return errors.NewErr(TagDeskOpenFailed, err).SetMetadata("gtube", sanitize.Display(d.opts.Gtube, maxPath))
+	}
+	// The new gtube is on its own, as one that the menu of the desktop starts: it ends when its
+	// application ends, and says in its own window what went wrong. The goroutine only reaps it,
+	// so that no zombie is left while the menu window is open; it ends with that gtube.
+	wait := cmd.Wait
+	go func() { _ = wait() }()
+	return nil
 }

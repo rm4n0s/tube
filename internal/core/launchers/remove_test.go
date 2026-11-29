@@ -21,7 +21,7 @@ func TestRemoveDeletesWhatGtubeMade(t *testing.T) {
 	// A file of the user beside the launcher's.
 	fileWith("mine\n")(t, d.bin("mine"))
 
-	left, err := d.store.Remove(context.Background(), rec)
+	left, err := d.store.Remove(context.Background(), d.dirs, rec)
 	if err != nil || len(left) != 0 {
 		t.Fatalf("Remove = %q, %v", left, err)
 	}
@@ -40,7 +40,7 @@ func TestRemoveDeletesWhatGtubeMade(t *testing.T) {
 		t.Errorf("List = %+v, %v", list, err)
 	}
 	// Removing it again, with its files gone, is no error.
-	if left, err := d.store.Remove(context.Background(), rec); err != nil || len(left) != 0 {
+	if left, err := d.store.Remove(context.Background(), d.dirs, rec); err != nil || len(left) != 0 {
 		t.Errorf("the second Remove = %q, %v", left, err)
 	}
 }
@@ -55,7 +55,7 @@ func TestRemoveLeavesAFileThatIsNoLongerGtubes(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	left, err := d.store.Remove(context.Background(), rec)
+	left, err := d.store.Remove(context.Background(), d.dirs, rec)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +77,7 @@ func TestRemoveDeletesNothingThatARecordOnlyNames(t *testing.T) {
 	otherLauncher := d.install(t, code, spec("tube-code", "Visual Studio Code (Tube)"))
 	rec.Files = append(rec.Files, RecordFile{Path: precious}, RecordFile{Path: filepath.Join(d.root, "home")}, otherLauncher.Files[0])
 
-	left, err := d.store.Remove(context.Background(), rec)
+	left, err := d.store.Remove(context.Background(), d.dirs, rec)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +127,7 @@ func TestListAndRemoveABrokenRecord(t *testing.T) {
 		if rec.Broken == "" {
 			continue
 		}
-		left, err := d.store.Remove(context.Background(), rec)
+		left, err := d.store.Remove(context.Background(), d.dirs, rec)
 		if err != nil || len(left) != 0 {
 			t.Errorf("Remove(%s) = %q, %v", rec.Name, left, err)
 		}
@@ -158,12 +158,12 @@ func TestRemoveErrors(t *testing.T) {
 	d := newDesktop(t)
 	rec := d.install(t, firefox, spec("tube-firefox", "Firefox (Tube)"))
 
-	_, err := d.store.Remove(context.Background(), Record{Name: "../../home"})
+	_, err := d.store.Remove(context.Background(), d.dirs, Record{Name: "../../home"})
 	errtest.Route(t, err, "Store.Remove->CheckName.LauncherNameInvalid")
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, err = d.store.Remove(ctx, rec)
+	_, err = d.store.Remove(ctx, d.dirs, rec)
 	errtest.Route(t, err, "Store.Remove.LauncherRemoveCancelled")
 	if !exists(t, d.bin("tube-firefox")) {
 		t.Error("a cancelled remove deleted a file")
@@ -176,7 +176,7 @@ func TestRemoveErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(d.dirs.Bin, 0o755) })
-	_, err = d.store.Remove(context.Background(), rec)
+	_, err = d.store.Remove(context.Background(), d.dirs, rec)
 	meta := errtest.Route(t, err, "Store.Remove.LauncherRemoveFailed")
 	if meta["path"] != d.bin("tube-firefox") {
 		t.Errorf("metadata = %v", meta)

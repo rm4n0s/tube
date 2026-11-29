@@ -426,6 +426,38 @@ func TestUpdateAndRemove(t *testing.T) {
 	}
 }
 
+// Open, beside Update, starts the application through Tube, as its launcher does.
+func TestOpen(t *testing.T) {
+	w := menu(t)
+	w.selectApp("firefox.desktop")
+	if !w.ts.Exists(key(keyPaneOpen)) {
+		t.Fatal("the pane of an application with a launcher has no Open")
+	}
+	w.tap(keyPaneOpen)
+	w.until("the message", func() bool { return w.has("Opening Firefox through Tube: select the VPN in its window.") })
+	if !w.deskCalled("Open(firefox.desktop)") {
+		t.Errorf("the desk got: %q", w.desk.Calls())
+	}
+
+	// A launcher name that the application has no launcher of gives Install, and no Open.
+	w.ts.EnterText(key(keyPaneName), "tube-firefox-work")
+	w.ts.Pump()
+	if w.ts.Exists(key(keyPaneOpen)) {
+		t.Error("the pane with Install has Open")
+	}
+	w.ts.EnterText(key(keyPaneName), "tube-firefox")
+	w.ts.Pump()
+
+	// An error is the red line.
+	w.desk.Change(func(f *desktest.Fake) {
+		f.Fail = map[string]error{"Open": &errors.Error{Tag: "DeskOpenFailed", Metadata: map[string]any{"gtube": "/usr/bin/gtube"}}}
+	})
+	w.tap(keyPaneOpen)
+	w.until("the error", func() bool {
+		return w.has(`Error: gtube ("/usr/bin/gtube") cannot be started. (DeskOpenFailed)`)
+	})
+}
+
 func TestRemoveSaysWhichFilesStay(t *testing.T) {
 	w := menu(t)
 	w.desk.Change(func(f *desktest.Fake) { f.Left = []string{"/home/ada/.local/bin/tube-firefox"} })
@@ -465,14 +497,14 @@ func TestTheLaunchersAndTheirMarks(t *testing.T) {
 		// question is what Remove asks.
 		question string
 	}{
-		{"tube-firefox", []string{"/usr/bin/firefox", "Name in the menu"}, []string{keyPaneUpdate, keyPaneRemove}, `Remove "Firefox (Tube)" from the menu? The application itself stays.`},
+		{"tube-firefox", []string{"/usr/bin/firefox", "Name in the menu"}, []string{keyPaneUpdate, keyPaneOpen, keyPaneRemove}, `Remove "Firefox (Tube)" from the menu? The application itself stays.`},
 		{
 			"tube-old", []string{"/opt/old/editor", markAppMissing + ": /opt/old/editor is gone. " + onlyRemove},
 			[]string{keyPaneRemove}, `Remove "Old Editor (Tube)" from the menu? The application itself stays.`,
 		},
 		{
 			"tube-ping", []string{"/usr/bin/ping", markOtherGtube + ": " + otherGtubeFix, "Launcher name"},
-			[]string{keyPaneUpdate, keyPaneRemove}, `Remove the launcher "tube-ping"? The application itself stays.`,
+			[]string{keyPaneUpdate, keyPaneOpen, keyPaneRemove}, `Remove the launcher "tube-ping"? The application itself stays.`,
 		},
 		{"tube-broken", []string{onlyRemove}, []string{keyPaneRemove}, `Remove the launcher "tube-broken"? The application itself stays.`},
 	}
@@ -485,7 +517,7 @@ func TestTheLaunchersAndTheirMarks(t *testing.T) {
 					t.Errorf("the pane does not show %q", want)
 				}
 			}
-			for _, button := range []string{keyPaneInstall, keyPaneUpdate, keyPaneRemove} {
+			for _, button := range []string{keyPaneInstall, keyPaneUpdate, keyPaneOpen, keyPaneRemove} {
 				if got, want := w.ts.Exists(key(button)), slices.Contains(tt.buttons, button); got != want {
 					t.Errorf("the button %s is there: %v, want %v", button, got, want)
 				}

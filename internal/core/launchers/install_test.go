@@ -402,6 +402,16 @@ func TestInstallLeavesNothingAfterAFailure(t *testing.T) {
 			t.Errorf("files were left: %q", got)
 		}
 	})
+	t.Run("the time of the folder of the icon theme cannot be set", func(t *testing.T) {
+		d := newDesktop(t)
+		// A folder that is not there: the icon itself is written into UserIcons.
+		d.dirs.UserIconTheme = filepath.Join(d.root, "no-such-folder")
+		_, err := d.store.Install(context.Background(), d.dirs, firefox, iconOf("tube-firefox"), spec("tube-firefox", "Firefox (Tube)"))
+		errtest.Route(t, err, "Store.Install->touchIconTheme.LauncherIconThemeFailed")
+		if got := tree(t, d.root); len(got) != 0 {
+			t.Errorf("files were left: %q", got)
+		}
+	})
 	t.Run("the record cannot be written", func(t *testing.T) {
 		d := newDesktop(t)
 		d.store.Now = func() time.Time { return time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC) }
@@ -421,4 +431,81 @@ func TestInstallLeavesNothingAfterAFailure(t *testing.T) {
 			t.Errorf("files were left: %q", got)
 		}
 	})
+}
+
+// The desktops look into the user's folder of the hicolor theme again only when its time of
+// change changes, so every install and remove of an icon sets it (docs/SPEC.md §21.4); what has no
+// icon leaves it.
+func TestInstallAndRemoveTouchTheIconTheme(t *testing.T) {
+	binOnly := spec("tube-firefox", "Firefox (Tube)")
+	binOnly.InMenu = false
+	tests := []struct {
+		name    string
+		before  func(t *testing.T, d desktop) Record
+		action  func(t *testing.T, d desktop, rec Record)
+		touched bool
+	}{
+		{
+			name:    "an install in the menu",
+			action:  func(t *testing.T, d desktop, _ Record) { d.install(t, firefox, spec("tube-firefox", "Firefox (Tube)")) },
+			touched: true,
+		},
+		{
+			name:   "an install in the bin folder only",
+			action: func(t *testing.T, d desktop, _ Record) { d.install(t, firefox, binOnly) },
+		},
+		{
+			name: "an update that takes the launcher out of the menu",
+			before: func(t *testing.T, d desktop) Record {
+				return d.install(t, firefox, spec("tube-firefox", "Firefox (Tube)"))
+			},
+			action:  func(t *testing.T, d desktop, _ Record) { d.install(t, firefox, binOnly) },
+			touched: true,
+		},
+		{
+			name: "a remove of a launcher in the menu",
+			before: func(t *testing.T, d desktop) Record {
+				return d.install(t, firefox, spec("tube-firefox", "Firefox (Tube)"))
+			},
+			action: func(t *testing.T, d desktop, rec Record) {
+				if _, err := d.store.Remove(context.Background(), d.dirs, rec); err != nil {
+					t.Fatal(err)
+				}
+			},
+			touched: true,
+		},
+		{
+			name:   "a remove of a launcher in the bin folder only",
+			before: func(t *testing.T, d desktop) Record { return d.install(t, firefox, binOnly) },
+			action: func(t *testing.T, d desktop, rec Record) {
+				if _, err := d.store.Remove(context.Background(), d.dirs, rec); err != nil {
+					t.Fatal(err)
+				}
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			d := newDesktop(t)
+			var rec Record
+			if tt.before != nil {
+				rec = tt.before(t, d)
+			}
+			if err := os.MkdirAll(d.dirs.UserIcons, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			old := time.Date(2001, 1, 1, 0, 0, 0, 0, time.UTC)
+			if err := os.Chtimes(d.dirs.UserIconTheme, old, old); err != nil {
+				t.Fatal(err)
+			}
+			tt.action(t, d, rec)
+			info, err := os.Stat(d.dirs.UserIconTheme)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if touched := !info.ModTime().Equal(old); touched != tt.touched {
+				t.Errorf("the folder of the theme was touched: %v, want %v (its time: %v)", touched, tt.touched, info.ModTime())
+			}
+		})
+	}
 }

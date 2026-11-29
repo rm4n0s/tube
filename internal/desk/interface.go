@@ -29,6 +29,8 @@ type Desktop interface {
 	// Remove removes a launcher, and gives the files that it left because they are no longer
 	// gtube's.
 	Remove(ctx context.Context, name string) (left []string, err error)
+	// Open starts the application through Tube, as its launcher does, and does not wait for it.
+	Open(ctx context.Context, appID string) error
 	// Subscribe calls f after every change of the applications or the launchers, on the
 	// goroutine that made the change; cancel ends it.
 	Subscribe(f func()) (cancel func())

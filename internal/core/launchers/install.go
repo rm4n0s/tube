@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"time"
 
 	"github.com/rm4n0s/errors"
 
@@ -39,6 +40,9 @@ const (
 	TagLauncherFolderFailed = "LauncherFolderFailed"
 	// TagLauncherModeFailed is the Tag of a file whose mode cannot be set.
 	TagLauncherModeFailed = "LauncherModeFailed"
+	// TagLauncherIconThemeFailed is the Tag of the user's folder of the hicolor theme whose time
+	// of change cannot be set, so the desktop would not see the launcher's icon.
+	TagLauncherIconThemeFailed = "LauncherIconThemeFailed"
 )
 
 // The modes of what gtube installs for the desktop (docs/SPEC.md §5): the desktop must read it,
@@ -211,6 +215,12 @@ func (s *Store) Install(ctx context.Context, dirs deskapps.Dirs, app deskapps.Ap
 		sum := sha256.Sum256(t.data)
 		rec.Files = append(rec.Files, RecordFile{Path: t.path, SHA256: hex.EncodeToString(sum[:])})
 	}
+	if spec.InMenu {
+		if err := touchIconTheme(dirs); err != nil {
+			undo()
+			return Record{}, err
+		}
+	}
 	// The record lists the program first.
 	slices.SortStableFunc(rec.Files, func(a, b RecordFile) int {
 		switch {
@@ -227,13 +237,33 @@ func (s *Store) Install(ctx context.Context, dirs deskapps.Dirs, app deskapps.Ap
 	}
 
 	// What the launcher had and no longer has.
+	iconPath := filepath.Join(dirs.UserIcons, spec.Name+".svg")
 	for _, f := range old.Files {
 		kept := slices.ContainsFunc(rec.Files, func(n RecordFile) bool { return n.Path == f.Path })
 		if !kept && ownerOf(f.Path, spec.Name) == ours {
 			_ = os.Remove(f.Path) // a file that stays is only a file that the user can delete
+			if f.Path == iconPath {
+				// No desktop entry names the icon any more: a desktop that still has it in its
+				// cache shows it nowhere.
+				_ = touchIconTheme(dirs)
+			}
 		}
 	}
 	return rec, nil
+}
+
+// touchIconTheme sets the time of change of the user's folder of the hicolor theme to now
+// (docs/SPEC.md §21.4). GTK, GNOME Shell and KDE look for new icons in a theme only when the time
+// of change of its folder changes, and trust an icon-theme.cache of the folder that is not older
+// than it; an icon that is written deeper (scalable/apps) changes neither, so without this a new
+// launcher's icon is not found until the user logs in again. The folder exists: the icon was
+// just written into it.
+func touchIconTheme(dirs deskapps.Dirs) error {
+	now := time.Now()
+	if err := os.Chtimes(dirs.UserIconTheme, now, now); err != nil {
+		return errors.NewErr(TagLauncherIconThemeFailed, err).SetMetadata("dir", dirs.UserIconTheme)
+	}
+	return nil
 }
 
 // writeTarget writes one file of a launcher with its mode, in a folder that it makes when the

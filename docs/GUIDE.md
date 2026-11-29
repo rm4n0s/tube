@@ -591,13 +591,16 @@ Click an application. The right side shows what its entry will be:
   your `PATH`; the window says when it is not.
 
 Press `Install`. A green line says `Installed tube-firefox: look for "Firefox (Tube)" in the
-menu.`, and the row of the application says `in the menu`. The desktops notice the new entry by
-themselves; some need a moment.
+menu.`, and the row of the application says `in the menu`. The desktops notice the new entry and
+its icon by themselves (gtube tells them that `~/.local/share/icons/hicolor` changed); some need a
+moment.
 
 An application can have several entries: change the launcher name (`tube-firefox-work`) and the
 name in the menu, and press `Install` again. With the launcher name of an entry that the
-application already has, the buttons are `Update` and `Remove`: `Update` writes the entry again,
-with another name in the menu or after the application's icon changed.
+application already has, the buttons are `Update`, `Open` and `Remove`: `Update` writes the entry
+again, with another name in the menu or after the application's icon changed; `Open` starts the
+application through Tube now, as the entry in the menu does ("Starting it and selecting the
+VPN"), and gtube's window stays.
 
 Flatpak and Snap applications get no entry (they are listed with `not supported`). An
 application that asks for a terminal of its own (`htop`, `vim`) can get one, but gtube shows its
@@ -605,7 +608,7 @@ output as plain lines: a program that draws the whole screen does not work in it
 
 ### Starting it and selecting the VPN
 
-Start `Firefox (Tube)` from the menu. A window of Tube opens (`Tube: firefox`) with your
+Start `Firefox (Tube)` from the menu (or press `Open` beside `Update` in gtube's window). A window of Tube opens (`Tube: firefox`) with your
 profiles, the one that you used last already selected. A double click on a profile, `Enter`, or
 `Connect and run firefox` connects it; a profile that asks for a password shows the login page
 first. When the VPN is connected, Firefox starts, with all of its network in that VPN, and the
@@ -764,6 +767,14 @@ the log (see "The log") has the whole error. The sentences, and what to do:
   delete that file. Delete it by hand, then remove the entry again.
 - "The launchers cannot be read." The folder `launchers` of Tube's configuration folder cannot
   be read. Check that it is a folder of yours.
+- "The time of the folder "<dir>" cannot be set, so the menu would not show the launcher's
+  icon." and "The time of the folder of the icons cannot be set, so the menu would not show the
+  launcher's icon." The folder `~/.local/share/icons/hicolor` is not yours. Check who owns it.
+- "This application cannot run through Tube: <reason>." and "This application cannot run
+  through Tube." `Open` was pressed for a Flatpak or Snap application.
+- "gtube ("<gtube>") cannot be started." and "gtube cannot be started." `Open` runs the gtube
+  that shows the window, at its own path; that file was moved or removed since it started. Start
+  gtube again.
 
 Any other error shows its own message. When it is not clear, look at the log, and report it
 (`docs/SECURITY.md` says where).
