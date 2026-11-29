@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/rm4n0s/tube/internal/core/deskapps"
 )
 
 // inside says whether path is root or below it.
@@ -37,8 +39,8 @@ func TestIsolate(t *testing.T) {
 		}
 		// No variable that names a folder of the user still points into the real home.
 		for _, name := range []string{
-			"HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME",
-			"XDG_RUNTIME_DIR", "TUBE_CONFIG_DIR", "TUBE_STATE_DIR",
+			"HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_DATA_DIRS",
+			"XDG_BIN_HOME", "XDG_RUNTIME_DIR", "TUBE_CONFIG_DIR", "TUBE_STATE_DIR",
 		} {
 			value, ok := os.LookupEnv(name)
 			if !ok || value == "" {
@@ -47,6 +49,20 @@ func TestIsolate(t *testing.T) {
 			}
 			if inside(value, realHome) {
 				t.Errorf("%s=%s points into the real home", name, value)
+			}
+		}
+		// The folders of the desktop that gtube reads and writes are the test's: no application
+		// and no icon of the machine, and nothing of the user's menu.
+		desk, err := deskapps.Resolve(os.LookupEnv)
+		if err != nil {
+			t.Fatal(err)
+		}
+		folders := append([]string{desk.Bin, desk.UserApplications, desk.UserIcons, desk.ConfigHome}, desk.Applications...)
+		folders = append(append(folders, desk.IconBases...), desk.Pixmaps...)
+		root := filepath.Dir(d.Config)
+		for _, dir := range folders {
+			if !inside(dir, root) {
+				t.Errorf("the desktop's folder %s is not the test's", dir)
 			}
 		}
 		if home, err := os.UserHomeDir(); err != nil || inside(home, realHome) {

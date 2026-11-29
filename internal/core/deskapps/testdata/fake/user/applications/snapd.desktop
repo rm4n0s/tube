@@ -1,0 +1,4 @@
+[Desktop Entry]
+Type=Application
+Name=Snapd Thing
+Exec=/var/lib/snapd/snap/bin/thing

@@ -1,0 +1,4 @@
+[Desktop Entry]
+Type=Application
+Name=Tube
+Exec=@ROOT@/bin1/gtube

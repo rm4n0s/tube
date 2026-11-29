@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Full Entry
+GenericName=Web Browser
+Comment=Browse the Web
+Icon=full-entry
+Exec=prog --unity-launch --name %c %i %u --last %F %k
+Categories=Network;WebBrowser;
+Keywords=web;browser;internet;
+StartupNotify=true
+StartupWMClass=FullEntry
+MimeType=text/html;
