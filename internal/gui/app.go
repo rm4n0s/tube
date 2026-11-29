@@ -36,6 +36,6 @@ func (a *App) Build(m.BuildContext) m.Widget {
 		Theme:                      themeOf(ui.BrightnessLight),
 		DarkTheme:                  themeOf(ui.BrightnessDark),
 		DebugShowCheckedModeBanner: m.Some(false),
-		Home:                       NewHome(a.app),
+		Home:                       NewShell(a.app, a.clock),
 	})
 }

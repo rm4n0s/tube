@@ -10,6 +10,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/rm4n0s/errors"
 	"github.com/rm4n0s/tube/internal/app"
+	"github.com/rm4n0s/tube/internal/app/units"
 )
 
 // The texts and sizes of a profile's page (docs/SPEC.md §13.4).
@@ -264,7 +265,7 @@ func (m Model) profileBody() []line {
 		dns = strings.Join(p.DNS, ", ")
 	}
 	add("DNS servers", plain, dns)
-	add("Last used", st.dim, ago(m.now, p.LastUsed))
+	add("Last used", st.dim, units.Ago(m.now, p.LastUsed))
 	files := "inside the profile"
 	if len(p.Files) > 0 {
 		files = strings.Join(p.Files, ", ")

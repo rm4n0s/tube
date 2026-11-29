@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/rm4n0s/errors"
 	"github.com/rm4n0s/tube/internal/app"
+	"github.com/rm4n0s/tube/internal/app/units"
 )
 
 // inUseMark is the second cell of the row of the profile in use.
@@ -95,7 +96,7 @@ func (m Model) networkRow(p app.Profile, selected bool) string {
 	inUse := p.ID == st.ProfileID && !m.run.ended() && (st.State == "connected" || st.State == "reconnecting")
 	mark := selectedOrNot(selected)
 	if !inUse {
-		return m.profileRow(p, selected, mark, ago(m.now, p.LastUsed), m.styles.dim)
+		return m.profileRow(p, selected, mark, units.Ago(m.now, p.LastUsed), m.styles.dim)
 	}
 	mark = mark[:1] + inUseMark
 	if st.State == "reconnecting" {

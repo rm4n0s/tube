@@ -8,6 +8,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/rm4n0s/tube/internal/app"
+	"github.com/rm4n0s/tube/internal/app/units"
 )
 
 // statusLabelWidth is the column of the labels of the Status tab.
@@ -56,14 +57,14 @@ func (m Model) statusBody() []line {
 	add("DNS servers", sty.info, dns)
 	add("MTU", plain, mtu)
 	lines = append(lines, line{})
-	down, up := countText(st.Down.Packets), countText(st.Up.Packets)
+	down, up := units.Count(st.Down.Packets), units.Count(st.Up.Packets)
 	countWidth := max(len(down), len(up))
 	traffic := func(t app.Traffic, count string) string {
-		return fit(bytesText(t.Bytes), 9) + strings.Repeat(" ", countWidth-len(count)) + count + " packets   " + rateText(t.Rate)
+		return fit(units.Bytes(t.Bytes), 9) + strings.Repeat(" ", countWidth-len(count)) + count + " packets   " + units.Rate(t.Rate)
 	}
 	add("↓ Received", sty.down, traffic(st.Down, down))
 	add("↑ Sent", sty.up, traffic(st.Up, up))
-	dropped, droppedStyle := countText(st.Dropped)+" packets", plain
+	dropped, droppedStyle := units.Count(st.Dropped)+" packets", plain
 	if st.Dropped == 1 {
 		dropped = "1 packet"
 	}
@@ -88,9 +89,9 @@ func vpnText(st app.RunState) string {
 	var state string
 	switch st.State {
 	case "connected":
-		state = "connected for " + durationText(st.Now.Sub(st.Since))
+		state = "connected for " + units.Duration(st.Now.Sub(st.Since))
 	case "reconnecting":
-		state = "connecting again… (" + durationText(st.Now.Sub(st.Since)) + ")"
+		state = "connecting again… (" + units.Duration(st.Now.Sub(st.Since)) + ")"
 	case "disconnected":
 		state = "disconnected"
 	case "refused":

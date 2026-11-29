@@ -3,9 +3,7 @@
 package tui
 
 import (
-	"fmt"
 	"strings"
-	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -48,30 +46,6 @@ func clean(s string) string {
 		}
 	}
 	return b.String()
-}
-
-// ago says how long ago then was: "never" for the zero time, "just now", "5 min ago",
-// "3 hours ago", "2 days ago", and the date after 30 days.
-func ago(now, then time.Time) string {
-	if then.IsZero() {
-		return "never"
-	}
-	d := now.Sub(then)
-	switch {
-	case d < time.Minute:
-		return "just now"
-	case d < time.Hour:
-		return fmt.Sprintf("%d min ago", int(d/time.Minute))
-	case d < 2*time.Hour:
-		return "1 hour ago"
-	case d < 24*time.Hour:
-		return fmt.Sprintf("%d hours ago", int(d/time.Hour))
-	case d < 48*time.Hour:
-		return "1 day ago"
-	case d < 30*24*time.Hour:
-		return fmt.Sprintf("%d days ago", int(d/(24*time.Hour)))
-	}
-	return then.Format(time.DateOnly)
 }
 
 // wrap breaks text into lines of at most width cells, at spaces; a word longer than the width is

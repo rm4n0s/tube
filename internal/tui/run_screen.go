@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/rm4n0s/errors"
 	"github.com/rm4n0s/tube/internal/app"
+	"github.com/rm4n0s/tube/internal/app/units"
 )
 
 // runTab is a tab of the run screen.
@@ -266,7 +267,7 @@ func (m Model) runHeader() line {
 	}
 	word, timed := stateWords(st)
 	color := m.stateStyle(st.State)
-	rates := sty.down.Render("↓ "+rateText(st.Down.Rate)) + "  " + sty.up.Render("↑ "+rateText(st.Up.Rate))
+	rates := sty.down.Render("↓ "+units.Rate(st.Down.Rate)) + "  " + sty.up.Render("↑ "+units.Rate(st.Up.Rate))
 	short := "   " + color.Render(word)
 	for _, tail := range []string{"   " + color.Render(timed) + "   " + rates, "   " + color.Render(timed), short} {
 		if name, fits := through(tail); fits {
@@ -293,7 +294,7 @@ func (m Model) stateStyle(state string) lipgloss.Style {
 func stateWords(st app.RunState) (word, timed string) {
 	switch st.State {
 	case "connected":
-		return "connected", "connected " + durationText(st.Now.Sub(st.Since))
+		return "connected", "connected " + units.Duration(st.Now.Sub(st.Since))
 	case "reconnecting":
 		return "connecting again…", "connecting again…"
 	case "disconnected":

@@ -1,0 +1,147 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package gui
+
+import (
+	"context"
+	"image/png"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/rm4n0s/errors"
+	"github.com/rm4n0s/glutter/gluttertest"
+	m "github.com/rm4n0s/glutter/material"
+	"github.com/rm4n0s/glutter/ui"
+	"github.com/rm4n0s/tube/internal/app"
+	"github.com/rm4n0s/tube/internal/app/apptest"
+	"github.com/rm4n0s/tube/internal/core/clock"
+	"github.com/rm4n0s/tube/internal/gui/guitest"
+)
+
+// window is a window of gtube in a test: the tester, the fake application under it and the
+// clock of the test.
+type window struct {
+	t     *testing.T
+	ts    *gluttertest.Tester
+	fake  *apptest.Fake
+	clock *clock.Fake
+}
+
+// open pumps the app over the application and waits for its first snapshot.
+func open(t *testing.T, a app.Application, fake *apptest.Fake) *window {
+	t.Helper()
+	w := &window{t: t, ts: guitest.New(t), fake: fake, clock: clock.NewFake(apptest.SampleTime)}
+	w.ts.PumpWidget(NewApp(a, w.clock))
+	w.until("the first snapshot", func() bool { return w.shell().loaded || w.shell().err != nil })
+	// The buttons that the snapshot turns on change their colors over a moment.
+	w.ts.PumpAndSettle()
+	return w
+}
+
+// sample is a window over the sample of apptest: five profiles, and firefox to run.
+func sample(t *testing.T) *window {
+	t.Helper()
+	fake := apptest.Sample()
+	return open(t, fake, fake)
+}
+
+// dark makes the desktop of the test ask for the dark colors.
+func dark(ts *gluttertest.Tester) {
+	ts.SetPlatformConfiguration(func(c *ui.PlatformConfiguration) { c.PlatformBrightness = ui.BrightnessDark })
+}
+
+// shell is the state of the shell.
+func (w *window) shell() *shellState {
+	w.t.Helper()
+	return gluttertest.StateOf[*shellState](w.ts, gluttertest.ByType[*Shell]())
+}
+
+// until pumps frames until done says so.
+func (w *window) until(what string, done func() bool) {
+	w.t.Helper()
+	guitest.Until(w.t, w.ts, what, done)
+}
+
+// key is the finder of the widget with that key.
+func key(name string) gluttertest.Finder { return gluttertest.ByKey(m.NewValueKey(name)) }
+
+// tap taps the widget with the key, and pumps a frame.
+func (w *window) tap(name string) {
+	w.t.Helper()
+	w.ts.Tap(key(name))
+	w.ts.Pump()
+}
+
+// has says whether the window shows the text.
+func (w *window) has(text string) bool { return w.ts.Exists(gluttertest.ByText(text)) }
+
+// hasPart says whether a text of the window contains the part.
+func (w *window) hasPart(part string) bool { return w.ts.Exists(gluttertest.ByTextContaining(part)) }
+
+// called says whether the application got the call.
+func (w *window) called(call string) bool {
+	for _, c := range w.fake.Calls() {
+		if c == call {
+			return true
+		}
+	}
+	return false
+}
+
+// proof writes what the window shows as a proof image, when TUBE_PROOF_DIR is set (method W of
+// docs/IMPLEMENTATION.md).
+func (w *window) proof(name string) {
+	w.t.Helper()
+	dir := os.Getenv("TUBE_PROOF_DIR")
+	if dir == "" {
+		return
+	}
+	f, err := os.Create(filepath.Join(dir, name+".png"))
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	if err := png.Encode(f, w.ts.Screenshot()); err != nil {
+		w.t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		w.t.Fatal(err)
+	}
+}
+
+// failing is the fake application with one command that fails as a command of the App does:
+// with an error that is made where the command runs, which is a goroutine of a state.
+type failing struct {
+	*apptest.Fake
+	// on is the name of the command that fails; "" lets every command work.
+	on string
+}
+
+func (f *failing) Snapshot(ctx context.Context) (app.Snapshot, error) {
+	if f.on == "Snapshot" {
+		return app.Snapshot{}, errors.New("TestCommandFailed", "the snapshot cannot be read")
+	}
+	return f.Fake.Snapshot(ctx)
+}
+
+func (f *failing) DeleteProfile(ctx context.Context, id string) error {
+	if f.on == "DeleteProfile" {
+		return errors.New("TestCommandFailed", "the profile cannot be deleted")
+	}
+	return f.Fake.DeleteProfile(ctx, id)
+}
+
+// wantRoute fails the test unless err is an *errors.Error whose route has every part. (The
+// windows import of the core only clock and sanitize, so not its errtest: docs/SPEC.md §4.2.)
+func wantRoute(t *testing.T, err error, parts ...string) {
+	t.Helper()
+	appErr, ok := errors.FromError(err)
+	if !ok {
+		t.Fatalf("expected *errors.Error, got %T: %v", err, err)
+	}
+	for _, part := range parts {
+		if !appErr.HasRoute(part) {
+			t.Errorf("the route %s does not have %s", appErr.Route(), part)
+		}
+	}
+}

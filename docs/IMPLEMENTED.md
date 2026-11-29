@@ -591,3 +591,16 @@ The log of the finished steps of `docs/IMPLEMENTATION.md`, in order (its rule 11
   - No monospace font was added to `guitest` yet: the first page has no text of one width. Step 9.5 (the Output tab) decides it.
   - `scripts/gui-proof.sh` takes its picture with `grim` of the whole output: the window is given the whole output, without a border, so a place of the picture is a place of the window. It has `--desktop` (the `XDG_DATA_DIRS` of the proof) and `--shot` besides what the step lists.
   - Seen while it was built: a private session bus with the machine's service folders starts the desktop's portals and `gvfs` (which mounts a folder) for a proof. The bus of `scripts/headless.sh` therefore has no service folders. And Glutter's gamepad service logs through `slog.Default()`, not through the logger of `RunAppOpts`: gtube turns the service off (`Gamepads: "off"`), which it does not need. Not asked of the user as a bug of Glutter: it is one line on standard error, and gtube has no use for gamepads; it is written here so that it can be told.
+
+## Step 9.2: The profiles page
+- Date: 2026-11-29
+- What was done: `internal/gui`: the `Shell` (the one state that talks to the application: the snapshot, the selected profile, the message line; it subscribes to the application's changes and reads the snapshot again after each), the profiles page (`ProfilesPage`, `ProfileRow`: name, first server and how many more, whether a password is asked for or remembered, last used, or why the profile is broken; the profile used last is selected; a click selects, the arrows move, the buttons follow what the selected profile allows), the question dialog (`ask`) and the delete. A command of the application runs through Glutter's `State.GoErr`, so the route of its error starts at the shell's method (`shellState.deleteProfile->StateOf[...].GoErr->...`). `internal/app/units` is new: the texts of sizes, rates, times, counts and "3 days ago", moved out of `internal/tui` so that both user interfaces say them with the same words.
+- Checks: `scripts/checks.sh` passed
+- Proofs: `docs/implemented-proof-images/9.2-profiles.png` (method W; the same picture as the golden image `profiles.png`)
+- Manual checks: none
+- Differences from the plan or the spec:
+  - No `work.go`: Glutter has `State.GoErr`, which calls `errors.Async` itself and gives the error to a function on the UI goroutine. Every command of the shell uses it.
+  - The units were moved to `internal/app/units` (exported: `Bytes`, `Rate`, `Duration`, `Count`, `Ago`) with their tests, and the TUI calls them there, in place of a copy in `internal/gui`: one text, one test. The TUI's golden files did not change.
+  - `Connect`, `Add` and `Details` are drawn and do nothing yet (steps 9.3 and 9.4); `Add` and `Details` cannot be pressed until then.
+  - The golden images are drawn with the fonts that Glutter bundles for tests (Roboto): a name in another script is drawn as boxes there (the sample has one), not in the real window, which has the fonts of the machine.
+  - The shell keeps the whole error beside its sentence (`shellState.err`), so that a test can read the route of an error that the window only shows.

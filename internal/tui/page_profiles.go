@@ -9,6 +9,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/rm4n0s/errors"
 	"github.com/rm4n0s/tube/internal/app"
+	"github.com/rm4n0s/tube/internal/app/units"
 )
 
 // The widths of the columns of the profiles page (docs/SPEC.md §13.2).
@@ -50,7 +51,7 @@ func (m Model) profilesBody() []line {
 	for i := first; i < last; i++ {
 		p := m.snap.Profiles[i]
 		selected := i == m.list.selected()
-		row := m.profileRow(p, selected, selectedOrNot(selected), ago(m.now, p.LastUsed), m.styles.dim)
+		row := m.profileRow(p, selected, selectedOrNot(selected), units.Ago(m.now, p.LastUsed), m.styles.dim)
 		lines = append(lines, text(row).whole(m.clickRow(i)))
 	}
 	return lines
