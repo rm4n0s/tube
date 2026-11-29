@@ -1,10 +1,27 @@
-# Tube, for Soft (github.com/rm4n0s/soft). Tube runs in a terminal: opened from the menu (with no
-# arguments) it shows its terminal UI, which keeps the OpenVPN profiles; run `tube <application>`
-# in a terminal to run an application through a VPN.
+# Tube, for Soft (github.com/rm4n0s/soft): two applications of one module.
+#
+# gtube is Tube with windows: opened from the menu it lists the applications of the desktop, puts
+# them in the menu so that they start through a VPN, and keeps the OpenVPN profiles. It is for
+# Linux only.
+#
+# tube runs in a terminal: opened from the menu (with no arguments) it shows its terminal UI,
+# which keeps the same profiles; run `tube <application>` in a terminal to run an application
+# through a VPN.
+
+[[app]]
+cmd        = "./cmd/gtube"
+name       = "Tube"
+comment    = "Run applications through a VPN: put them in the menu, keep the profiles"
+categories = ["Network"]
+keywords   = ["vpn", "openvpn", "network", "profile", "menu"]
+id         = "io.github.rm4n0s.gtube"
+wm-class   = "io.github.rm4n0s.gtube"
+terminal   = false
+icon       = "docs/logo.svg"
 
 [[app]]
 cmd        = "./cmd/tube"
-name       = "Tube"
+name       = "Tube (terminal)"
 comment    = "Run one application through a VPN: your OpenVPN profiles"
 categories = ["Network", "ConsoleOnly"]
 keywords   = ["vpn", "openvpn", "network", "profile"]

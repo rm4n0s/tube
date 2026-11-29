@@ -553,6 +553,119 @@ xattr -d com.apple.quarantine tube
 
 Or build Tube yourself, which needs no mark: `go install github.com/rm4n0s/tube/cmd/tube@latest`.
 
+## gtube: Tube with windows
+
+`gtube` is a second program of Tube, for Linux: the same VPN, the same profiles and the same
+namespace as `tube`, with windows in place of the terminal UI. It does two things.
+
+```
+gtube firefox        select a VPN in a window, and run Firefox through it
+gtube                put applications in the menu of the desktop, and keep the profiles
+```
+
+`gtube firefox` is `tube firefox` with a window: the profiles, `Add`, `Details` and `Delete`,
+the login page, and, while Firefox runs, the tabs Status, Output and Network. `gtube` alone opens
+the window with the tabs **Apps**, **In the menu** and **Profiles**. Both use the profiles that
+`tube` uses. The text of a profile is not edited in gtube: `tube` does that (`t` on a profile's
+page).
+
+gtube needs what Tube needs on Linux ("What Tube needs"), and a desktop: Wayland or X11. It has
+no `--profile`; a run without a window is `tube --profile`.
+
+### Putting an application in the menu
+
+Run `gtube`. Under **Apps** it lists the applications of the desktop's menu, and after them the
+programs of your `PATH`. The search field finds an application by its name, by the name of its
+program and by its keywords; `Menu applications` and `Programs` show one of the two kinds, and
+`Show hidden applications` adds the entries that the menu itself does not show. `Refresh` looks
+again, after you installed something.
+
+Click an application. The right side shows what its entry will be:
+
+- the icon: the application's own, with Tube's logo over its lower right corner. An application
+  without an icon that gtube can use gets a letter, and the window says why;
+- **Name in the menu**: `Firefox (Tube)`, so that you can tell it from Firefox itself;
+- **Launcher name**: `tube-firefox`, the name of the files. Small letters, digits and hyphens;
+- **In the application menu** and **In the bin folder (~/.local/bin)**: where it is put. With
+  the second one, `tube-firefox` is also a command of your terminal, when `~/.local/bin` is in
+  your `PATH`; the window says when it is not.
+
+Press `Install`. A green line says `Installed tube-firefox: look for "Firefox (Tube)" in the
+menu.`, and the row of the application says `in the menu`. The desktops notice the new entry by
+themselves; some need a moment.
+
+An application can have several entries: change the launcher name (`tube-firefox-work`) and the
+name in the menu, and press `Install` again. With the launcher name of an entry that the
+application already has, the buttons are `Update` and `Remove`: `Update` writes the entry again,
+with another name in the menu or after the application's icon changed.
+
+Flatpak and Snap applications get no entry (they are listed with `not supported`). An
+application that asks for a terminal of its own (`htop`, `vim`) can get one, but gtube shows its
+output as plain lines: a program that draws the whole screen does not work in it.
+
+### Starting it and selecting the VPN
+
+Start `Firefox (Tube)` from the menu. A window of Tube opens (`Tube: firefox`) with your
+profiles, the one that you used last already selected. A double click on a profile, `Enter`, or
+`Connect and run firefox` connects it; a profile that asks for a password shows the login page
+first. When the VPN is connected, Firefox starts, with all of its network in that VPN, and the
+window shows the run. When the connect fails, the window says why in a red line, and Firefox is
+not started.
+
+The first time, there is no profile yet: press `Add`, choose the `.ovpn` file of your provider
+with `Browse…`, and press `Add`.
+
+What the menu passes to the application is passed on: a file or an address that you open with
+`Firefox (Tube)` is opened by that Firefox.
+
+### The window while it runs, and the tray
+
+The window has the three tabs of the terminal UI: **Status** (the connection, its traffic, and
+what happened), **Output** (what the application prints, with a field to type for it) and
+**Network** (use another profile, or `Disconnect`, which takes the network away).
+
+**Closing the window does not stop the application.** The window goes to the tray: Tube's logo
+is there while the application runs, its tooltip says what runs through which VPN and in which
+state, and a click on it shows the window again. Its menu has `Show Tube`, `Disconnect` and
+`Stop firefox and quit`. On a desktop that shows no tray icons (GNOME without the AppIndicator
+extension), the window is minimized instead, and says so the first time.
+
+While the window is away and the VPN drops, comes back, or refuses the login, a notification of
+the desktop says so. Until the VPN is connected again the application has no network.
+
+`Stop` on the window stops the application, after a question, and ends gtube. **When you close
+the application, gtube ends by itself.**
+
+### Removing it again
+
+Run `gtube`, and open **In the menu**: it lists every entry that gtube made. Click one and press
+`Remove`, then `Remove` in the question. The application itself stays. `application not found`
+marks an entry whose application was uninstalled, and `made by another gtube` one that runs a
+gtube at another place than this one (after gtube was moved or installed again): `Update` makes
+it run this one.
+
+gtube removes only the files that it made. A file that you changed since, so that it no longer
+has gtube's first lines, stays, and the green line names it.
+
+### What gtube writes and where
+
+For an entry called `tube-firefox`:
+
+| File | Where | What it is |
+|---|---|---|
+| The program | `~/.local/bin/tube-firefox` (`$XDG_BIN_HOME`), mode 0755; with `In the bin folder` off, `launchers/tube-firefox/launcher` in Tube's configuration folder | a shell script of four lines that runs `gtube -- /usr/bin/firefox "$@"` |
+| The menu entry | `~/.local/share/applications/tube-firefox.desktop` (`$XDG_DATA_HOME`), mode 0644; only with `In the application menu` on | a desktop entry whose `Exec` is the program above |
+| The icon | `~/.local/share/icons/hicolor/scalable/apps/tube-firefox.svg`, mode 0644; with the menu entry | the application's icon with Tube's logo, as SVG text |
+| The record | `launchers/tube-firefox/record.json` in Tube's configuration folder (modes 0700 and 0600) | what gtube remembers of the entry: its names, its application, its files |
+
+None of these files holds a profile, a key or a password: an entry only says which application
+to run through Tube, and the VPN is selected in the window each time. Each file begins with a
+line that names the launcher (`# tube-launcher: tube-firefox`; in the icon, a comment). gtube
+writes over a file only when it has that line, and removes only such files: when another file
+is in the place of one of them, the install stops before anything is written, and names it.
+gtube writes nowhere else: not under `/usr`, not into a menu of the system, and it never asks
+for a password of the machine.
+
 ## What the errors mean
 
 An error is shown as a sentence, followed by its Tag in parentheses, for example
@@ -620,6 +733,38 @@ the log (see "The log") has the whole error. The sentences, and what to do:
   in your `PATH`. Check its name, or give its full path.
 - "The program cannot be executed." The file is not executable (`chmod +x`), or not a program.
 
+**The menu of gtube**
+
+- ""<path>" is already there and gtube did not make it. Choose another launcher name." and "A
+  file is already there and gtube did not make it. Choose another launcher name." A file of
+  yours, or of another program, has the name that the entry's file would get. gtube never writes
+  over it: change the launcher name.
+- "Another launcher is already called "<name>". Choose another launcher name." and "Another
+  launcher already has this name. Choose another launcher name." An entry of another application
+  has that launcher name (see "In the menu"), or a broken one has. Choose another, or remove
+  that one first.
+- "A launcher name has only small letters (a to z), digits and hyphens, begins with a letter or
+  a digit, has no two hyphens in a row, and is 64 characters at most." It is the name of files:
+  `tube-firefox`, `tube-firefox-work`.
+- "The name in the menu is one line of 1 to 100 characters." Type a name.
+- "Put the launcher in the application menu, in the bin folder, or in both." Turn one of the two
+  marks on.
+- "This application gets no launcher: <reason>." and "This application gets no launcher."
+  Flatpak and Snap applications are not supported.
+- "The application is no longer in the list. Press Refresh." The application was removed, or
+  changed, since gtube looked.
+- "There is no launcher called "<name>"." and "The launcher is no longer there." It was removed
+  meanwhile, by another gtube or by hand. `Refresh` shows what is there.
+- "The application's menu entry has a text that cannot be written into a launcher." The entry
+  of the application has a character in its command that no launcher can carry (a new line).
+  Such an application gets no entry.
+- "The folder "<dir>" cannot be made." and "A folder of the launcher cannot be made." gtube may
+  not write there. Check who owns `~/.local/bin` and `~/.local/share`.
+- ""<path>" cannot be deleted." and "A file of the launcher cannot be deleted." gtube may not
+  delete that file. Delete it by hand, then remove the entry again.
+- "The launchers cannot be read." The folder `launchers` of Tube's configuration folder cannot
+  be read. Check that it is a folder of yours.
+
 Any other error shows its own message. When it is not clear, look at the log, and report it
 (`docs/SECURITY.md` says where).
 
@@ -627,12 +772,14 @@ Any other error shows its own message. When it is not clear, look at the log, an
 
 | Folder | Where | What is in it |
 |---|---|---|
-| Configuration | `$TUBE_CONFIG_DIR`, else `$XDG_CONFIG_HOME/tube`, else `~/.config/tube` | your profiles: `profiles/<id>/meta.json`, `profiles/<id>/files/...`, and `profiles/<id>/password` when the password is remembered |
+| Configuration | `$TUBE_CONFIG_DIR`, else `$XDG_CONFIG_HOME/tube`, else `~/.config/tube` | your profiles: `profiles/<id>/meta.json`, `profiles/<id>/files/...`, and `profiles/<id>/password` when the password is remembered; `launchers/<launcher name>/record.json`, what gtube remembers of a menu entry that it made ("What gtube writes and where") |
 | State | `$TUBE_STATE_DIR`, else `$XDG_STATE_HOME/tube`, else `~/.local/state/tube` | the log; `state.json` (the folder of the last add); `firefox-profile/` and `thunderbird-profile/` (Tube's own profiles of these programs) |
 | Temporary | a new folder under `$XDG_RUNTIME_DIR`, else under the system's temporary folder | what the namespace needs while an application runs; removed at the end |
 
-Every folder that Tube makes has mode 0700 and every file mode 0600. Several Tubes may run at
-once, each with its own VPN connection.
+Every folder that Tube makes here has mode 0700 and every file mode 0600. The menu entries that
+gtube installs are not here but in your folders of the desktop, where the desktop must read
+them ("What gtube writes and where"); they hold no secret. Several Tubes may run at once, each
+with its own VPN connection.
 
 ## The log
 

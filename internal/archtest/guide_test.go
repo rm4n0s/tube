@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/rm4n0s/tube/internal/app"
+	"github.com/rm4n0s/tube/internal/desk"
 )
 
 // firstWords are the first n words of s, separated by single spaces.
@@ -28,7 +29,12 @@ func TestTheGuideExplainsEveryError(t *testing.T) {
 	if len(sentences) < 20 {
 		t.Fatalf("app.Sentences gives %d sentences", len(sentences))
 	}
-	for _, s := range sentences {
+	// The sentences of gtube's menu window (docs/SPEC.md §21.6).
+	ofDesk := desk.Sentences()
+	if len(ofDesk) < 12 {
+		t.Fatalf("desk.Sentences gives %d sentences", len(ofDesk))
+	}
+	for _, s := range append(sentences, ofDesk...) {
 		if words := firstWords(s, 5); !strings.Contains(guide, words) {
 			t.Errorf("docs/GUIDE.md does not have %q (of %q)", words, s)
 		}

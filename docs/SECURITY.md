@@ -101,6 +101,63 @@ Where macOS is weaker:
 - **The release's macOS files are not signed by Apple.** Take the quarantine mark away only from
   an archive whose checksum matches the release's `SHA256SUMS`, or build Tube yourself.
 
+## gtube
+
+gtube runs the application through the same code as `tube`: the same profiles, the same
+connection, the same namespace. Every promise above holds for it; only the user interface is
+another, and a test runs `gtube ping` against a real OpenVPN server, in a window, to show it.
+What gtube adds are the entries that it puts in the menu of the desktop, and what it reads from
+the desktop to make them.
+
+**An entry holds no secret, and runs only gtube.** What gtube installs for an application is a
+shell script of four lines (`exec '<gtube>' -- '<application>' "$@"`), a desktop entry whose
+`Exec` is that script, an icon, and a record of them. None of them names a profile or holds a
+key or a password: the VPN is selected in gtube's window each time the entry is started. Every
+word of the script is in POSIX single quotes, and every value of the desktop entry is escaped by
+the rules of the Desktop Entry Specification; a value that cannot be written safely is an error,
+never dropped or cut. Tests write names and arguments with spaces, quotes, `$`, backticks, `%`,
+new lines and letters that are not ASCII into every place they can be, run the script with the
+real `/bin/sh`, and see the words arrive as they were.
+
+**gtube writes over nothing that it did not make.** Each file that gtube installs begins with a
+line that names its launcher. Before an install writes anything it looks at every file that it
+would write: one that is missing is written, one that has that line is gtube's and is written
+over, and anything else stops the install, which names the file and writes nothing. A remove
+deletes only files that still have the line, whatever the record says: a record is a file that
+anyone could have changed, so a record that names your own file, a folder or the file of another
+launcher deletes nothing. Tests show each of these. gtube writes only into Tube's folders and
+into your own folders of the desktop (`~/.local/bin`, `~/.local/share/applications`,
+`~/.local/share/icons`), never under `/usr` or `/etc`, and it runs neither `sudo` nor
+`update-desktop-database`.
+
+**The files of the desktop are hostile text.** The desktop entries and the icons of the machine
+are written by whoever packaged an application. gtube reads at most 1 MiB of a desktop entry,
+5,000 entries and 20,000 programs; every name that it shows or logs passed the same function as
+the text of a profile, so no escape sequence of an entry reaches the window or the log. It never
+runs what an entry names: it only reads the files, and an application runs when you start its
+entry, inside the namespace. Tests put escape sequences and characters that change the direction
+of text into names, and find none in what is shown and installed.
+
+**An icon keeps no script.** The icon of an entry is the application's icon, written again as
+SVG text with Tube's logo over it. Of an SVG icon only what draws is kept: no `<script>`, no
+`<foreignObject>`, no animation, no `on…` attribute, and no reference that leaves the file (a
+`data:` image and a `#` reference stay); a `<style>` is dropped unless it is the color-scheme
+form of KDE's icons; an icon with an internal DTD, larger than 4 MiB or nested deeper than 128
+is not used, and the entry gets a letter instead. What gtube's own window draws passed the same
+cleaning. Tests feed icons with scripts, event attributes and outside references, and find none
+of them in the icon that is installed or drawn.
+
+What gtube does not promise, besides what Tube does not:
+
+- **The application's own entry stays in the menu**, beside `Firefox (Tube)`. Starting that one
+  runs the application outside the VPN, as before.
+- **A desktop may group the window of the application under either entry.** gtube names the
+  window class of the application in its entry so that the desktop can tie the two together, but
+  the application's own entry claims the same windows.
+- **An entry runs the gtube that made it.** When gtube is moved or removed, its entries stop
+  working until they are updated (`made by another gtube` in the window) or removed.
+- **Flatpak and Snap applications** get no entry.
+
 ## What Tube does not promise
 
 - **Hiding from the VPN provider.** The provider sees the application's traffic, as with any VPN.

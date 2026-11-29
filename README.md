@@ -52,6 +52,38 @@ MTU           1500
 (The first lines of `docs/implemented-proof-images/ui-status.txt`, made with `scripts/tui-proof.sh`
 against a test server.)
 
+## gtube: Tube with windows
+
+`gtube` is a second program in this repository, for Linux: Tube with windows in place of the
+terminal UI. It puts applications in the menu of your desktop, each with Tube's logo on its
+icon; such an entry starts the application through a VPN that you select in a window first.
+While the application runs the window shows the connection, the traffic and the output, as the
+terminal UI does, and it goes to the tray when you close it.
+
+```
+gtube                put applications in the menu, and keep the profiles
+gtube firefox        select a VPN in a window, and run Firefox through it
+```
+
+<p align="center">
+  <img src="docs/gtube-menu.png" width="700" alt="gtube alone: the applications of the desktop on the left; on the right the selected one, its icon with Tube's logo on it, and the button Install">
+</p>
+
+`gtube` alone lists the applications of the desktop. Select one and press `Install`: the menu
+gets `Firefox (Tube)`. That entry runs `gtube firefox`, which opens your profiles (in the
+picture, for `ping`):
+
+<p align="center">
+  <img src="docs/gtube-profiles.png" width="700" alt="gtube with an application: the profiles, one selected, and the button Connect and run">
+</p>
+
+Select a profile; gtube connects it and starts the application, with all of its network in that
+VPN and nothing else of the machine. gtube uses the profiles of `tube`, and keeps the same
+promises (`docs/SECURITY.md`). `docs/GUIDE.md` ("gtube: Tube with windows") says more.
+
+(Both pictures are made by `scripts/gui-proof.sh`: the real gtube, away from the files of the
+machine, in a compositor without a screen.)
+
 ## How it works
 
 On Linux, Tube needs no root, no `sudo`, no system service and no installed `openvpn`. The
@@ -83,6 +115,11 @@ On Linux:
 Tube checks this when it starts, and says what is missing. `docs/GUIDE.md` ("What Tube needs")
 shows how to look at these settings.
 
+`gtube` needs the same, and a desktop in place of the terminal: Wayland or X11. Its tray icon
+needs a desktop that shows such icons (KDE Plasma, XFCE, Cinnamon; GNOME with the AppIndicator
+extension); without one the window is minimized instead of hidden. The file chooser and the
+notifications are the desktop's own.
+
 On macOS:
 
 - macOS on Apple silicon or Intel.
@@ -106,8 +143,22 @@ or, in a clone of this repository:
 go build -o tube ./cmd/tube
 ```
 
-Tube has no cgo: `CGO_ENABLED=0` builds it too. `scripts/build-release.sh` builds the archives of a
-release for linux/amd64, linux/arm64, darwin/arm64 and darwin/amd64. The macOS files are not
+gtube, on Linux, is built the same way:
+
+```
+go install github.com/rm4n0s/tube/cmd/gtube@latest
+```
+
+[Soft](https://github.com/rm4n0s/soft) installs both, with their entries in the menu of the
+desktop (`soft.toml`):
+
+```
+soft install github.com/rm4n0s/tube
+```
+
+Tube and gtube have no cgo: `CGO_ENABLED=0` builds them too. `scripts/build-release.sh` builds the
+archives of a release for linux/amd64, linux/arm64, darwin/arm64 and darwin/amd64; the Linux
+archives have `gtube` beside `tube`. The macOS files are not
 signed by Apple: macOS marks a downloaded archive, and `docs/GUIDE.md` ("On macOS") says how to
 take the mark away, or to build Tube yourself with `go install`.
 
@@ -123,7 +174,8 @@ take the mark away, or to build Tube yourself with `go install`.
   encrypted private keys, and challenge/response logins.
 - In the terminal UI the application's terminal shows plain lines. A full-screen program
   (`vim`, `htop`, `ssh`) is run with `--profile`.
-- Flatpak and Snap applications are not tested.
+- Flatpak and Snap applications are not tested, and gtube makes no menu entry for them.
+- gtube is for Linux only.
 - On macOS:
   - programs that leave their network to a process that macOS starts (Safari and other WebKit
     programs, Mail, `open`) are not in the VPN;
@@ -145,7 +197,9 @@ take the mark away, or to build Tube yourself with `go install`.
 
 ## License
 
-GPL-2.0-only. See `LICENSE`.
+GPL-2.0-only. See `LICENSE`. `NOTICE` has the one exception to it (the Apache-2 linking exception of
+OpenVPN, which gtube needs for a library that draws its windows), and names what Tube is built
+from.
 
 Tube connects to OpenVPN servers with [gopenvpn-conn](https://github.com/rm4n0s/gopenvpn-conn).
 It is not OpenVPN's own program and is not affiliated with OpenVPN Inc; OpenVPN is a trademark

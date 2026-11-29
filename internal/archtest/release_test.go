@@ -67,8 +67,13 @@ func TestReleaseBuild(t *testing.T) {
 			t.Errorf("%s: %v", target, err)
 			continue
 		}
-		if names := archiveNames(t, path); !slices.Equal(names, []string{"LICENSE", "README.md", "tube"}) {
-			t.Errorf("the archive of %s has %q", target, names)
+		// gtube is for Linux only: the archives of macOS do not have it.
+		want := []string{"LICENSE", "NOTICE", "README.md", "tube"}
+		if strings.HasPrefix(target, "linux-") {
+			want = []string{"LICENSE", "NOTICE", "README.md", "gtube", "tube"}
+		}
+		if names := archiveNames(t, path); !slices.Equal(names, want) {
+			t.Errorf("the archive of %s has %q, want %q", target, names, want)
 		}
 	}
 	// sha256sum, or shasum -a 256 on macOS, checks the sums.
@@ -99,6 +104,16 @@ func TestReleaseBuild(t *testing.T) {
 	}
 	if got := strings.TrimSpace(string(version)); got != "tube 9.9.9" {
 		t.Errorf("tube --version printed %q", got)
+	}
+	if runtime.GOOS == "linux" {
+		// gtube prints its version without a display.
+		version, err := exec.Command(filepath.Join(unpacked, "gtube"), "--version").Output()
+		if err != nil {
+			t.Fatalf("gtube --version: %v", err)
+		}
+		if got := strings.TrimSpace(string(version)); got != "gtube 9.9.9" {
+			t.Errorf("gtube --version printed %q", got)
+		}
 	}
 	// The same version builds the same archives: the times and owners are fixed.
 	again := t.TempDir()

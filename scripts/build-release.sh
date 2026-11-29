@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # build-release.sh builds the files of a release: for linux/amd64, linux/arm64, darwin/arm64 and
-# darwin/amd64, an archive tube-<version>-<os>-<arch>.tar.gz with tube, LICENSE and README.md, and
-# SHA256SUMS, in <dist>/<version>/. It uploads nothing and makes no tag. It runs on Linux (GNU
+# darwin/amd64, an archive tube-<version>-<os>-<arch>.tar.gz with tube, LICENSE, NOTICE and
+# README.md, and SHA256SUMS, in <dist>/<version>/. The Linux archives also have gtube, which is
+# for Linux only. It uploads nothing and makes no tag. It runs on Linux (GNU
 # tar, sha256sum) and on macOS (its bsdtar, shasum -a 256): the files in the archives have the
 # time 0 and the owner 0 either way, so the same version builds the same archives.
 #
@@ -84,12 +85,19 @@ for target in linux/amd64 linux/arm64 darwin/arm64 darwin/amd64; do
 	(cd "$root" && CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath \
 		-ldflags "-s -w -X github.com/rm4n0s/tube/internal/app.buildVersion=$version" \
 		-o "$dir/tube" ./cmd/tube)
-	cp "$root/LICENSE" "$root/README.md" "$dir/"
-	chmod 0755 "$dir/tube"
-	chmod 0644 "$dir/LICENSE" "$dir/README.md"
-	TZ=UTC touch -t 197001010000.00 "$dir/LICENSE" "$dir/README.md" "$dir/tube"
+	files=(LICENSE NOTICE README.md)
+	programs=(tube)
+	if [[ "$os" == linux ]]; then
+		(cd "$root" && CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath \
+			-ldflags "-s -w -X github.com/rm4n0s/tube/internal/app.buildVersion=$version" \
+			-o "$dir/gtube" ./cmd/gtube)
+		programs=(gtube tube)
+	fi
+	cp "$root/LICENSE" "$root/NOTICE" "$root/README.md" "$dir/"
+	(cd "$dir" && chmod 0755 "${programs[@]}" && chmod 0644 "${files[@]}" &&
+		TZ=UTC touch -t 197001010000.00 "${files[@]}" "${programs[@]}")
 	archive="$out/tube-$version-$os-$arch.tar.gz"
-	COPYFILE_DISABLE=1 tar "${tarflags[@]}" -C "$dir" -cf - LICENSE README.md tube |
+	COPYFILE_DISABLE=1 tar "${tarflags[@]}" -C "$dir" -cf - "${files[@]}" "${programs[@]}" |
 		gzip -n -9 >"$archive"
 	echo "built $archive"
 done

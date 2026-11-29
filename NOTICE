@@ -53,7 +53,7 @@ gopenvpn-conn (GPL-2.0-only, with the same exception)
 Jailcat (BSD-3-Clause)
   The packages internal/core/desktopentry, internal/core/deskapps and
   internal/core/icons of gtube are taken from Jailcat and changed for
-  Tube (docs/SPEC.md D39).
+  Tube (docs/SPEC.md D48).
   https://github.com/rm4n0s/jailcat
   Copyright (c) 2026, Manos Ragiadakos
 

@@ -276,3 +276,15 @@ go build -o gtube ./cmd/gtube
 4. Close that Firefox. In `./gtube`, under `In the menu (1)`, click `Firefox (Tube)` and press `Remove`, then `Remove` in the question.
 
 Expected: (1) a green line says `Installed tube-firefox: look for "Firefox (Tube)" in the menu.`, and the row of Firefox says `in the menu`; (2) the menu has `Firefox (Tube)`, with Firefox's icon and Tube's logo on it, beside the normal Firefox; (3) Tube's Firefox shows the VPN's address and the normal one the machine's own; the window of gtube goes to the tray when it is closed while Firefox runs; (4) a green line says `Removed tube-firefox.`, the entry is gone from the menu, and the three files are gone.
+
+## Step 11.1: gtube installed with Soft
+
+With [Soft](https://github.com/rm4n0s/soft) installed:
+
+```sh
+soft install github.com/rm4n0s/tube
+```
+
+Then open the menu of the desktop and start `Tube`.
+
+Expected: the menu has `Tube` (gtube, with Tube's logo) and `Tube (terminal)` (the terminal UI); `Tube` opens gtube's window with the tabs `Apps`, `In the menu` and `Profiles`; the task bar shows that window under the entry `Tube`, with its logo (the window's application ID, `io.github.rm4n0s.gtube`, is the entry's). A launcher that is installed from that window (step 10.6) runs the gtube that Soft installed.
