@@ -20,6 +20,9 @@ tube [options]                                      only keep the profiles (the 
                              servers of this run with the profile, without asking
   -q, --quiet                with --profile: write no lines of Tube's own while the
                              application runs
+      --install-helper       macOS: install Tube's helper, which runs as root (run it with sudo)
+      --uninstall-helper     macOS: remove the helper (run it with sudo)
+      --helper-status        macOS: tell whether the helper answers, and the runs it has
       --version              print the version
   -h, --help                 print this help
 `

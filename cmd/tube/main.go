@@ -39,6 +39,7 @@ const (
 
 func main() {
 	runKeeper()
+	runHelper()
 	os.Exit(run(context.Background(), os.Args[1:], os.LookupEnv, os.Stdin, os.Stdout, os.Stderr))
 }
 
@@ -104,6 +105,8 @@ func (c cli) run(ctx context.Context, args []string) int {
 			return statusFailed
 		}
 		return statusOK
+	case f.helper != "":
+		return c.helperCommand(ctx, f.helper)
 	}
 	// The application is looked for before anything else (docs/SPEC.md §8.5); App.Run finds it
 	// again.

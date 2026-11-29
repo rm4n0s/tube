@@ -91,6 +91,7 @@ func TestMessagesGoThrough(t *testing.T) {
 		{"broken", Message{Type: TypeBroken, Reason: "pf is off"}},
 		{"close", Message{Type: TypeClose, Seq: 6}},
 		{"failed", Message{Type: TypeFailed, Seq: 7, Tag: "HelperAdmitRefused", Route: "a->b.HelperAdmitRefused", Text: "refused", Meta: map[string]string{"slot": "3"}}},
+		{"status", Message{Type: TypeStatus, Seq: 8, Version: "0.9.0", Uses: []SlotUse{{Slot: 1, UID: 501}, {Slot: 3, UID: 502, Ended: true}}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

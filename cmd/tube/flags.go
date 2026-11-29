@@ -16,6 +16,7 @@ const (
 	TagAuthFileWithoutProfile    = "TubeAuthFileWithoutProfile"
 	TagOptionWithoutProfile      = "TubeOptionWithoutProfile"
 	TagAuthFileWithCredentials   = "TubeAuthFileWithCredentials"
+	TagHelperOptionAlone         = "TubeHelperOptionAlone"
 )
 
 // flags are the options of the command line (docs/SPEC.md §11).
@@ -35,6 +36,9 @@ type flags struct {
 	quiet   bool
 	version bool
 	help    bool
+	// helper is --install-helper, --uninstall-helper or --helper-status, without the dashes
+	// (docs/SPEC.md §19.3): it goes alone.
+	helper string
 	// target is the application and its arguments.
 	target []string
 }
@@ -58,10 +62,27 @@ func parseFlags(args []string) (flags, error) {
 	fs.BoolVar(&f.version, "version", false, "")
 	fs.BoolVar(&f.help, "help", false, "")
 	fs.BoolVar(&f.help, "h", false, "")
+	var install, uninstall, status bool
+	fs.BoolVar(&install, "install-helper", false, "")
+	fs.BoolVar(&uninstall, "uninstall-helper", false, "")
+	fs.BoolVar(&status, "helper-status", false, "")
 	if err := fs.Parse(args); err != nil {
 		return flags{}, errors.NewErr(TagUsage, err)
 	}
 	f.target = fs.Args()
+	written := 0
+	fs.Visit(func(*flag.Flag) { written++ })
+	for _, h := range []struct {
+		on   bool
+		name string
+	}{{install, "install-helper"}, {uninstall, "uninstall-helper"}, {status, "helper-status"}} {
+		if h.on && (written > 1 || len(f.target) > 0) {
+			return flags{}, errors.NewErrf(TagHelperOptionAlone, "--%s goes alone", h.name).SetMetadata("option", h.name)
+		}
+		if h.on {
+			f.helper = h.name
+		}
+	}
 	// given are the options that go with --profile and were written, in the order of the help.
 	var given []string
 	fs.Visit(func(fl *flag.Flag) {

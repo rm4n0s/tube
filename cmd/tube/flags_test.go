@@ -49,6 +49,12 @@ func TestParseFlags(t *testing.T) {
 		{"--auth-file with --username", []string{"-p", "work", "--auth-file", "f", "--username", "ada", "ping"}, flags{}, "parseFlags.TubeAuthFileWithCredentials"},
 		{"--auth-file with --password", []string{"-p", "work", "--auth-file", "f", "--password", "hunter2", "ping"}, flags{}, "parseFlags.TubeAuthFileWithCredentials"},
 		{"--password without a value", []string{"-p", "work", "--password"}, flags{}, "parseFlags.TubeUsage"},
+		{"--install-helper", []string{"--install-helper"}, flags{helper: "install-helper"}, ""},
+		{"--uninstall-helper", []string{"--uninstall-helper"}, flags{helper: "uninstall-helper"}, ""},
+		{"--helper-status", []string{"-helper-status"}, flags{helper: "helper-status"}, ""},
+		{"--install-helper with an application", []string{"--install-helper", "ping"}, flags{}, "parseFlags.TubeHelperOptionAlone"},
+		{"--helper-status with --profile", []string{"--helper-status", "-p", "work", "ping"}, flags{}, "parseFlags.TubeHelperOptionAlone"},
+		{"two of the helper's options", []string{"--install-helper", "--uninstall-helper"}, flags{}, "parseFlags.TubeHelperOptionAlone"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

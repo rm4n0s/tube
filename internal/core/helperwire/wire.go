@@ -74,6 +74,10 @@ const (
 	TypeBroken = "broken"
 	// TypeClose ends the run.
 	TypeClose = "close"
+	// TypeStatus asks the helper how it is, and is the answer, with its Version and the Uses
+	// of its slots (`tube --helper-status`, and the refusal of an install while a run is
+	// active, §19.3). It needs no hello.
+	TypeStatus = "status"
 	// TypeFailed answers any request with the error that the helper met: Tag, Route, Text and
 	// Meta.
 	TypeFailed = "failed"
@@ -130,6 +134,18 @@ type Message struct {
 	Route     string            `json:"route,omitempty"`      // failed
 	Text      string            `json:"text,omitempty"`       // failed
 	Meta      map[string]string `json:"meta,omitempty"`       // failed
+	Uses      []SlotUse         `json:"uses,omitempty"`       // status
+}
+
+// SlotUse is a slot that is not free, as status tells of it.
+type SlotUse struct {
+	// Slot is the slot's number.
+	Slot int `json:"slot"`
+	// UID is the user whose run it is.
+	UID uint32 `json:"uid"`
+	// Ended says that the run is over and the slot waits for the processes of its group to
+	// end.
+	Ended bool `json:"ended,omitempty"`
 }
 
 // Write sends the message on conn, and with it the file descriptor fd when it is not negative.

@@ -33,26 +33,32 @@ const MaxBytes = 1 << 20
 // Open opens the log file at path for appending, creating it with mode 0600, and returns a
 // logger that writes the records at or above level to it, and the file's closer.
 func Open(ctx context.Context, path string, level slog.Level) (*slog.Logger, io.Closer, error) {
+	return OpenWithMode(ctx, path, level, 0o600)
+}
+
+// OpenWithMode is Open with another mode of the file, which the files that a rotation starts get
+// too: the log of macOS's helper is 0644 (docs/SPEC.md §19.3), since it is told no secret.
+func OpenWithMode(ctx context.Context, path string, level slog.Level, mode os.FileMode) (*slog.Logger, io.Closer, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, nil, errors.NewErr(TagOpenCancelled, err).SetMetadata("path", path)
 	}
-	f, size, err := openAppend(path)
+	f, size, err := openAppend(path, mode)
 	if err != nil {
 		return nil, nil, errors.NewErr(TagOpenFailed, err).SetMetadata("path", path)
 	}
-	w := &rotatingFile{path: path, max: MaxBytes, file: f, size: size}
+	w := &rotatingFile{path: path, mode: mode, max: MaxBytes, file: f, size: size}
 	return slog.New(slog.NewJSONHandler(w, &slog.HandlerOptions{Level: level})), w, nil
 }
 
-// openAppend opens a file for appending and tells its size. It returns the operating system's
-// errors as they are.
-func openAppend(path string) (*os.File, int64, error) {
-	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+// openAppend opens a file for appending, with the mode, and tells its size. It returns the
+// operating system's errors as they are.
+func openAppend(path string, mode os.FileMode) (*os.File, int64, error) {
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, mode)
 	if err != nil {
 		return nil, 0, err
 	}
-	// A log that existed with wider rights is narrowed: it may hold the names of profiles.
-	if err := f.Chmod(0o600); err != nil {
+	// A log that existed with other rights gets the mode: Tube's may hold the names of profiles.
+	if err := f.Chmod(mode); err != nil {
 		_ = f.Close() // nothing was written; the chmod's error is the one that matters
 		return nil, 0, err
 	}
@@ -67,6 +73,7 @@ func openAppend(path string) (*os.File, int64, error) {
 // rotatingFile is a log file that starts over when it is full.
 type rotatingFile struct {
 	path string
+	mode os.FileMode
 	max  int64
 
 	mu   sync.Mutex
@@ -114,7 +121,7 @@ func (w *rotatingFile) rotate() (renameErr, reopenErr error) {
 		w.file = nil
 		renameErr = os.Rename(w.path, w.path+".1")
 	}
-	f, size, err := openAppend(w.path)
+	f, size, err := openAppend(w.path, w.mode)
 	if err != nil {
 		return renameErr, err
 	}

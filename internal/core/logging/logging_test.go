@@ -41,11 +41,11 @@ func read(t *testing.T, path string) string {
 // newFile opens a rotating file with a small limit.
 func newFile(t *testing.T, path string, max int64) *rotatingFile {
 	t.Helper()
-	f, size, err := openAppend(path)
+	f, size, err := openAppend(path, 0o600)
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := &rotatingFile{path: path, max: max, file: f, size: size}
+	w := &rotatingFile{path: path, mode: 0o600, max: max, file: f, size: size}
 	t.Cleanup(func() {
 		// A test may have broken the file on purpose; only a leak matters here.
 		_ = w.Close()
@@ -152,14 +152,14 @@ func TestOpenErrors(t *testing.T) {
 	cancel()
 	path := filepath.Join(t.TempDir(), "tube.log")
 	_, _, err := Open(ctx, path, slog.LevelInfo)
-	wantRoute(t, err, "Open.LogOpenCancelled")
+	wantRoute(t, err, "Open->OpenWithMode.LogOpenCancelled")
 	if _, statErr := os.Stat(path); !os.IsNotExist(statErr) {
 		t.Error("the file was created")
 	}
 
 	missing := filepath.Join(t.TempDir(), "missing", "tube.log")
 	_, _, err = Open(context.Background(), missing, slog.LevelInfo)
-	if meta := wantRoute(t, err, "Open.LogOpenFailed"); meta["path"] != missing {
+	if meta := wantRoute(t, err, "Open->OpenWithMode.LogOpenFailed"); meta["path"] != missing {
 		t.Errorf("metadata = %v", meta)
 	}
 }
@@ -202,6 +202,40 @@ func TestRotation(t *testing.T) {
 	}
 	if got := read(t, path+".1"); got != "k" {
 		t.Errorf("the file before the long record: %q", got)
+	}
+}
+
+// TestOpenWithMode: the helper's log is 0644, and so is the file that a rotation starts.
+func TestOpenWithMode(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "helper.log")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	logger, closer, err := OpenWithMode(context.Background(), path, slog.LevelInfo, 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = closer.Close() })
+	mode := func() os.FileMode {
+		t.Helper()
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return info.Mode().Perm()
+	}
+	if m := mode(); m != 0o644 {
+		t.Errorf("the log is %v", m)
+	}
+	big := strings.Repeat("x", MaxBytes/2)
+	for range 3 {
+		logger.Info(big)
+	}
+	if _, err := os.Stat(path + ".1"); err != nil {
+		t.Fatalf("no rotation: %v", err)
+	}
+	if m := mode(); m != 0o644 {
+		t.Errorf("the log after a rotation is %v", m)
 	}
 }
 
