@@ -79,6 +79,14 @@ func TestOpen(t *testing.T) {
 	})
 }
 
+func TestLoggerIsTheLogOfTube(t *testing.T) {
+	a, dirs := open(t)
+	a.Logger().Warn("a line of the windows", "what", "a notification")
+	if log := logText(t, dirs); !strings.Contains(log, `"msg":"a line of the windows"`) || !strings.Contains(log, `"what":"a notification"`) {
+		t.Errorf("the log is:\n%s", log)
+	}
+}
+
 // addProfile adds a profile with the options to the App's store and returns it.
 func addProfile(t *testing.T, a *App, name string, opts profilestest.Options) profiles.Profile {
 	t.Helper()

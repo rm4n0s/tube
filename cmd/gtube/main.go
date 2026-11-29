@@ -9,6 +9,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
@@ -136,6 +137,8 @@ func (c cli) run(ctx context.Context, args []string) int {
 type finisher interface {
 	app.Application
 	Finish() (int, error)
+	// Logger is the log of Tube: the windows log there, never on the terminal.
+	Logger() *slog.Logger
 }
 
 // runWindows runs the windows until they are gone; the application runs under them
@@ -144,7 +147,7 @@ type finisher interface {
 // one was started (0 without an application).
 func (c cli) runWindows(ctx context.Context, a finisher, f flags) int {
 	winCtx, stop := signal.NotifyContext(ctx, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGINT)
-	res, err := c.windows(winCtx, a, gui.Options{Target: f.target})
+	res, err := c.windows(winCtx, a, gui.Options{Target: f.target, Log: a.Logger()})
 	stop()
 	if res.Started {
 		status, ferr := a.Finish()

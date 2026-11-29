@@ -54,6 +54,8 @@ type RunActions struct {
 	Tab func(tab runTab)
 	// Stop stops the application, after a question; nil has no button.
 	Stop func()
+	// Stopping says that the application is being stopped: the button waits for its end.
+	Stopping bool
 }
 
 // RunPage is the run screen: a first line that says what runs through which VPN and in which
@@ -110,16 +112,18 @@ func (p *RunPage) header(bc m.BuildContext) m.Widget {
 			gap, arrow(m.Icons.ArrowDownward(), colors.Received), one(units.Rate(st.Down.Rate), colored(colors.Received)),
 			gap, arrow(m.Icons.ArrowUpward(), colors.Sent), one(units.Rate(st.Up.Rate), colored(colors.Sent)))
 	}
-	row = append(row, m.NewSpacer())
+	// The texts take the room that Stop leaves: a long name of a profile is cut, the button
+	// stays at the edge.
+	line := []m.Widget{m.NewExpanded(m.NewRow(row, m.RowOpts{Key: m.NewValueKey(keyRunHeader)}))}
 	if p.actions.Stop != nil {
 		var stop func()
-		if !ended(st) {
+		if !ended(st) && !p.actions.Stopping {
 			stop = p.actions.Stop
 		}
-		row = append(row, m.NewOutlinedButtonIcon(stop, m.NewText("Stop"),
+		line = append(line, gap, m.NewOutlinedButtonIcon(stop, m.NewText("Stop"),
 			m.OutlinedButtonIconOpts{Key: m.NewValueKey(keyRunStop), Icon: m.NewIcon(m.Icons.Stop())}))
 	}
-	return m.NewRow(row, m.RowOpts{Key: m.NewValueKey(keyRunHeader)})
+	return m.NewRow(line)
 }
 
 // tabs is the row of the three tabs; the one that is shown is filled, and bold.

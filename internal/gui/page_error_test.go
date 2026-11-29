@@ -14,7 +14,7 @@ import (
 const sentence = `There is no program called "firefoxx". (SandboxProgramNotFound)`
 
 func TestTheErrorWindow(t *testing.T) {
-	ts := guitest.New(t, gluttertest.Opts{Size: m.Size{Width: 560, Height: 240}})
+	ts, _ := guitest.New(t, gluttertest.Opts{Size: m.Size{Width: 560, Height: 240}})
 	ts.PumpWidget(NewErrorApp(sentence))
 	for _, want := range []string{"Tube could not start", "Error: " + sentence, "Close"} {
 		if !ts.Exists(gluttertest.ByText(want)) {

@@ -223,3 +223,40 @@ Select the profile and press Enter. Then:
 5. Quit Firefox.
 
 Expected: `--install-helper` says what it does line by line and ends without an error; `--helper-status` says that the helper answers, with Tube's version. In 1, Tube's Firefox shows the VPN's address and Safari the machine's own address. In 2, the video plays with sound. In 3, after the wake Tube is still connected (or says that it reconnected), and the page shows the VPN's address again, never the machine's. In 4, nothing loads in Tube's Firefox, while Safari still loads pages. In 5, Tube closes by itself. If you do not want to keep the helper afterwards: `sudo ./tube --uninstall-helper`, and `./tube --helper-status` then says that no helper answers.
+
+## Step 9.6 (a): gtube with a real provider
+
+The tests run the real gtube with `ping` against a server of their own, in a compositor without a screen; only your desktop and a real provider show the rest. With a real provider's profile added (in `tube`, or with `Add` in gtube's own window), and the Firefox profile `tube-check` of step 5.5 (a):
+
+```sh
+go build -o gtube ./cmd/gtube
+./gtube firefox -P tube-check --no-remote
+```
+
+Double-click the profile (or select it and press `Connect and run firefox`).
+
+Expected: the window shows `Connecting to <profile>…`, then the run screen: the first line `firefox through <profile> connected <time>` with the rates, and the tabs `Status` (the address of the tunnel, the DNS servers, the counters moving), `Output` (what Firefox prints) and `Network`. A "what is my IP" page (https://ifconfig.me) in that Firefox shows the VPN's address, and the machine's own address in your normal Firefox beside it. Closing Firefox closes gtube's window too, and `pgrep -a gtube` shows nothing.
+
+## Step 9.6 (b): closing gtube's window while the application runs
+
+```sh
+./gtube firefox -P tube-check --no-remote
+```
+
+Connect, then press the close button of gtube's window.
+
+Expected, on a desktop that shows tray icons (KDE Plasma, XFCE, Cinnamon, or GNOME with the AppIndicator extension): the window leaves the screen and the task bar, Firefox goes on, the tray has Tube's logo with the tooltip `Tube: firefox through <profile>, connected`, and a notification says `Tube keeps firefox running. Its icon is in the tray.` A click on the icon (or `Show Tube` of its menu) brings the window back as it was. The menu also has a line with the state that cannot be clicked, `Disconnect` and `Stop firefox and quit`.
+
+Expected, on GNOME without that extension (your desktop, unless you installed it): the window is minimized, Firefox goes on, and when you bring the window back from the overview or the dock, its message line says `This desktop shows no tray icons: Tube stays minimized while firefox runs.`
+
+In both cases, tell the session which desktop it was, and whether the icon of the tray is sharp at the size of your panel.
+
+## Step 9.6 (c): the notifications, and Stop
+
+While gtube's window is hidden or minimized (check (b)), make the VPN end without closing Firefox: for example turn the network of the machine off for half a minute and on again (the Wi-Fi switch).
+
+Expected: a notification `firefox has no network: the VPN ended. Tube is connecting again.`, and, once the network is back, `firefox is connected again through <profile>.`; a click on either shows gtube's window. With the window shown, the same change is drawn on its first line and no notification comes. While the window is hidden, the tooltip of the tray icon and the state line of its menu say `connecting again…` and then `connected` again (look before you click a notification).
+
+Then press `Stop` on the run screen.
+
+Expected: the question `firefox is still running. Stop it and quit?`; `Cancel` changes nothing; `Stop` closes Firefox, then gtube's window, and `pgrep -a 'gtube|firefox'` shows no Firefox of Tube left. `Stop firefox and quit` of the tray's menu does the same without the question.

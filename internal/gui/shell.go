@@ -4,13 +4,16 @@ package gui
 
 import (
 	"context"
+	"log/slog"
 	"strconv"
 	"time"
 
+	"github.com/rm4n0s/tube/assets"
 	"github.com/rm4n0s/tube/internal/app"
 	"github.com/rm4n0s/tube/internal/core/clock"
 
 	m "github.com/rm4n0s/glutter/material"
+	"github.com/rm4n0s/glutter/ui"
 )
 
 // doubleClick is the longest time between the two clicks of a double click (docs/SPEC.md
@@ -42,6 +45,7 @@ type Shell struct {
 	app    app.Application
 	clock  clock.Clock
 	report func(Result)
+	logger *slog.Logger
 }
 
 // ShellOpts are the optional parameters of NewShell.
@@ -50,6 +54,9 @@ type ShellOpts struct {
 	// Report is called, on the UI goroutine, each time what the windows did changes: the
 	// application was started, it ended.
 	Report func(Result)
+	// Logger gets what the windows have to log: a desktop that refuses a notification. nil
+	// logs nothing.
+	Logger *slog.Logger
 }
 
 // NewShell creates the shell over the application, with the clock of the times it shows.
@@ -58,7 +65,7 @@ func NewShell(a app.Application, clk clock.Clock, opts ...ShellOpts) *Shell {
 	if len(opts) > 0 {
 		o = opts[0]
 	}
-	return &Shell{StatefulWidget: m.NewStatefulWidgetBase(m.WidgetOpts{Key: o.Key}), app: a, clock: clk, report: o.Report}
+	return &Shell{StatefulWidget: m.NewStatefulWidgetBase(m.WidgetOpts{Key: o.Key}), app: a, clock: clk, report: o.Report, logger: o.Logger}
 }
 
 // CreateState creates the state of the shell.
@@ -114,6 +121,29 @@ type shellState struct {
 	// outputVersion counts the changes of the application since the run began: the Output tab
 	// is built again for each.
 	outputVersion int
+
+	// lifecycle hears the close button of the window, and the window getting the focus.
+	lifecycle *m.AppLifecycleListener
+	// trayIcon is Tube's logo for the tray; hasIcon says that it could be made.
+	trayIcon ui.WindowIcon
+	hasIcon  bool
+	// hasTray says that the desktop shows tray icons: it is asked when the run screen opens,
+	// and trayAsked says that it answered.
+	hasTray, trayAsked bool
+	// leaving says that the window is about to leave the screen: the desktop is being asked
+	// whether it still shows tray icons.
+	leaving bool
+	// stopping says that the user chose to stop the application: the window may close.
+	stopping bool
+	// toldHidden and toldMinimized say that the first hide and the first minimize of the run
+	// were explained.
+	toldHidden, toldMinimized bool
+	// notes are the notifications that wait to be shown, oldest first; notifying says that one
+	// is being shown.
+	notes     []string
+	notifying bool
+	// notifyFailed says that a notification failed, and that the failure was logged.
+	notifyFailed bool
 }
 
 // InitState subscribes to the application and asks for the first snapshot.
@@ -123,6 +153,13 @@ func (s *shellState) InitState() {
 	// The application calls from its own goroutines: the call only posts to the UI goroutine.
 	s.unsubscribe = s.Widget().app.Subscribe(func() { binding.Post(s.changed) })
 	s.now = s.Widget().clock.Now()
+	s.lifecycle = m.NewAppLifecycleListener(binding, m.AppLifecycleListenerOpts{OnExitRequested: s.exitRequested})
+	// Tube's logo is built in: without it the window is minimized, never hidden.
+	icon, err := trayIconOf(assets.TrayIcon())
+	if err != nil {
+		s.logWarn(logTrayIcon, err)
+	}
+	s.trayIcon, s.hasIcon = icon, err == nil
 	// A second of the clock moves the seconds of the connecting page and the times of the run
 	// screen.
 	ticker := s.Widget().clock.NewTicker(time.Second)
@@ -145,7 +182,7 @@ func (s *shellState) changed() {
 	if !s.Mounted() {
 		return
 	}
-	if s.page == pageRun {
+	if s.result.Started {
 		s.SetState(func() {
 			s.outputVersion++
 			s.readRun()
@@ -169,8 +206,11 @@ func (s *shellState) setResult(r Result) {
 	}
 }
 
-// Dispose ends the subscription.
+// Dispose ends the subscription, and stops listening to the window.
 func (s *shellState) Dispose() {
+	if s.lifecycle != nil {
+		s.lifecycle.Dispose()
+	}
 	if s.unsubscribe != nil {
 		s.unsubscribe()
 	}
@@ -240,8 +280,13 @@ func (s *shellState) setMessage(text string) {
 	s.notice, s.noticeIsErr, s.err = text, false, nil
 }
 
-// act runs an action of the user: it clears the message line first.
+// act runs an action of the user: it clears the message line first. A window that the user acts
+// in is on the screen, whatever the desktop did with the request to minimize it (a desktop that
+// minimizes no window leaves it where it was).
 func (s *shellState) act(fn func()) {
+	if c := s.window(); c != nil && c.IsMinimized() {
+		c.SetMinimized(false)
+	}
 	s.SetState(func() {
 		s.notice, s.noticeIsErr, s.err = "", false, nil
 		fn()
@@ -402,9 +447,15 @@ func (s *shellState) Build(bc m.BuildContext) m.Widget {
 	if s.notice != "" {
 		body = append(body, NewNotice(s.notice, s.noticeIsErr))
 	}
+	if s.trayPlaced() {
+		// The tray icon is in the tree while the application runs. It is beside the page, not
+		// around it: the page keeps its state when the icon comes and goes.
+		body = append(body, s.tray())
+	}
 	return m.NewScaffold(m.ScaffoldOpts{
-		// The bar keeps its color when a list of the page is scrolled: nothing scrolls under it.
-		AppBar: m.NewAppBar(m.AppBarOpts{Leading: leading, ScrolledUnderElevation: m.Some(0.0), Title: m.NewRow([]m.Widget{
+		// The bar keeps its color when a list of the page is scrolled: nothing scrolls under it,
+		// so it listens to no list.
+		AppBar: m.NewAppBar(m.AppBarOpts{Leading: leading, NotificationPredicate: scrollsUnderNothing, Title: m.NewRow([]m.Widget{
 			m.NewText(title, m.TextOpts{Style: theme.TextTheme.TitleLarge.CopyWith(m.TextStyleCopy{
 				Color: m.Some(theme.ColorScheme.Primary()), FontWeight: m.FontWeightW700,
 			})}),
@@ -416,6 +467,10 @@ func (s *shellState) Build(bc m.BuildContext) m.Widget {
 		Body: m.NewPadding(m.NewEdgeInsetsFromLTRB(16, 0, 16, 12), m.NewColumn(body, m.ColumnOpts{CrossAxisAlignment: m.CrossAxisAlignmentStretch})),
 	})
 }
+
+// scrollsUnderNothing is the answer of the bar to every list that scrolls: the lists of the
+// pages are below the bar, never under it.
+func scrollsUnderNothing(m.ScrollNotification) bool { return false }
 
 // Notice is the message line: a message, in the color of what is well, or an error, which
 // starts with "Error:" and has the color of an error (docs/SPEC.md §20.2).

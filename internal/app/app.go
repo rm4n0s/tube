@@ -186,6 +186,10 @@ func (a *App) Close() error {
 	return a.logCloser.Close()
 }
 
+// Logger is the log of Tube (docs/SPEC.md §15): what a user interface has to log goes there, and
+// never a secret.
+func (a *App) Logger() *slog.Logger { return a.log }
+
 // Target is the application that will run: its name and arguments, or none.
 func (a *App) Target() []string { return slices.Clone(a.opts.Argv) }
 

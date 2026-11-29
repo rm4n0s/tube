@@ -178,5 +178,5 @@ func (s *shellState) runPage() m.Widget {
 	default:
 		body = NewStatusTab(st)
 	}
-	return NewRunPage(st, s.tab, body, RunActions{Tab: s.showTab})
+	return NewRunPage(st, s.tab, body, RunActions{Tab: s.showTab, Stop: s.askStop, Stopping: s.stopping})
 }

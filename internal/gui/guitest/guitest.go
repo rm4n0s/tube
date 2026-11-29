@@ -16,9 +16,11 @@ import (
 // Size is the size of gtube's window in the tests and in the golden images.
 var Size = m.Size{Width: 1000, Height: 700}
 
-// New makes a tester with a view of Size. gtube is for Linux only, and so are its tests: a test
-// on another target platform would lay the widgets out for a phone.
-func New(t *testing.T, opts ...gluttertest.Opts) *gluttertest.Tester {
+// New makes a tester with a view of Size, and the fake desktop of the test: every test has one,
+// so that nothing of gtube ever asks the desktop of the machine (its session bus) for a tray, a
+// notification or a file chooser. gtube is for Linux only, and so are its tests: a test on
+// another target platform would lay the widgets out for a phone.
+func New(t *testing.T, opts ...gluttertest.Opts) (*gluttertest.Tester, *gluttertest.FakeDesktop) {
 	t.Helper()
 	if p := foundation.DefaultTargetPlatform(); p != foundation.TargetPlatformLinux {
 		t.Fatalf("the target platform of the test is %v, not Linux", p)
@@ -30,7 +32,8 @@ func New(t *testing.T, opts ...gluttertest.Opts) *gluttertest.Tester {
 	if o.Size == (m.Size{}) {
 		o.Size = Size
 	}
-	return gluttertest.New(t, o)
+	ts := gluttertest.New(t, o)
+	return ts, ts.FakeDesktop()
 }
 
 // Until pumps frames until done says so: what a goroutine of a state hands to the UI goroutine

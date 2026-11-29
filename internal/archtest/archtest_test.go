@@ -109,6 +109,7 @@ func TestCheckBoundariesReportsEachRule(t *testing.T) {
 		"rule 13 internal/core/bad/desk.go: Glutter may be imported only under internal/gui and cmd/gtube, not github.com/rm4n0s/glutter/svg here",
 		"rule 13 internal/desk/desk.go: Glutter may be imported only under internal/gui and cmd/gtube, not github.com/rm4n0s/glutter/material here",
 		"rule 13 internal/desk/desk.go: only cmd/gtube may import github.com/rm4n0s/tube/internal/gui",
+		"rule 13 assets/embed.go: assets imports github.com/rm4n0s/tube/internal/core/sanitize; it imports nothing of Tube",
 		"rule 5 internal/gui/gui.go: os/exec may be imported only under internal/core/sandbox and internal/tui, and by tests",
 		"rule 13 internal/gui/gui.go: internal/gui imports github.com/rm4n0s/tube/internal/core/profiles; of the core it may import only clock and sanitize",
 	}

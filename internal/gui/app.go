@@ -3,6 +3,8 @@
 package gui
 
 import (
+	"log/slog"
+
 	"github.com/rm4n0s/tube/internal/app"
 	"github.com/rm4n0s/tube/internal/core/clock"
 
@@ -20,6 +22,7 @@ type App struct {
 	app    app.Application
 	clock  clock.Clock
 	report func(Result)
+	logger *slog.Logger
 }
 
 // AppOpts are the optional parameters of NewApp.
@@ -27,6 +30,8 @@ type AppOpts struct {
 	Key m.Key
 	// Report is called, on the UI goroutine, each time what the windows did changes.
 	Report func(Result)
+	// Logger gets what the windows have to log; nil logs nothing.
+	Logger *slog.Logger
 }
 
 // NewApp creates the root widget over the application; a nil clock is the system's.
@@ -38,7 +43,7 @@ func NewApp(a app.Application, clk clock.Clock, opts ...AppOpts) *App {
 	if len(opts) > 0 {
 		o = opts[0]
 	}
-	return &App{StatelessWidget: m.NewStatelessWidgetBase(m.WidgetOpts{Key: o.Key}), app: a, clock: clk, report: o.Report}
+	return &App{StatelessWidget: m.NewStatelessWidgetBase(m.WidgetOpts{Key: o.Key}), app: a, clock: clk, report: o.Report, logger: o.Logger}
 }
 
 // Build builds the Material app.
@@ -48,6 +53,6 @@ func (a *App) Build(m.BuildContext) m.Widget {
 		Theme:                      themeOf(ui.BrightnessLight),
 		DarkTheme:                  themeOf(ui.BrightnessDark),
 		DebugShowCheckedModeBanner: m.Some(false),
-		Home:                       NewShell(a.app, a.clock, ShellOpts{Report: a.report}),
+		Home:                       NewShell(a.app, a.clock, ShellOpts{Report: a.report, Logger: a.logger}),
 	})
 }

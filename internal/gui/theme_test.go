@@ -21,7 +21,7 @@ func TestTheColorsFollowTheTheme(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ts := guitest.New(t)
+			ts, _ := guitest.New(t)
 			var got Colors
 			ts.PumpWidget(m.NewMaterialApp(m.MaterialAppOpts{
 				Theme: themeOf(tt.brightness),

@@ -71,7 +71,7 @@ var allowedDependencies = []string{
 var charmPrefixes = []string{"charm.land/", "github.com/charmbracelet/"}
 
 // sourceDirs are the folders of the module that hold Tube's Go code.
-var sourceDirs = []string{"cmd", "internal"}
+var sourceDirs = []string{"assets", "cmd", "internal"}
 
 // spdxLine is the first line of every Go file (rule 6).
 const spdxLine = "// SPDX-License-Identifier: GPL-2.0-only"
@@ -287,6 +287,7 @@ func checkImports(f *sourceFile, module string) []Violation {
 	inHelper := strings.HasPrefix(f.rel, helperDir)
 	inGUI := strings.HasPrefix(f.rel, "internal/gui/")
 	inGtube := strings.HasPrefix(f.rel, "cmd/gtube/")
+	inAssets := strings.HasPrefix(f.rel, "assets/")
 
 	var out []Violation
 	add := func(rule int, spec *ast.ImportSpec, message string) {
@@ -315,6 +316,8 @@ func checkImports(f *sourceFile, module string) []Violation {
 			add(8, spec, `import "C": Tube is cgo-free`)
 		case path == "errors":
 			add(4, spec, "the standard library errors package is imported; use "+errorsModule)
+		case inAssets && hasPathPrefix(path, module):
+			add(12, spec, "assets imports "+path+"; it imports nothing of Tube")
 		case inCore && (isApp || isTUI || isCharm || isDesk):
 			add(1, spec, "internal/core imports "+path)
 		case inGUI && isCore && !hasPathPrefix(path, module+"/internal/core/clock") && !hasPathPrefix(path, module+"/internal/core/sanitize"):

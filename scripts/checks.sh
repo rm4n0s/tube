@@ -40,12 +40,12 @@ check() {
 	fi
 }
 
-# gofmt_clean fails, listing them, when a file of cmd or internal is not formatted.
+# gofmt_clean fails, listing them, when a file of assets, cmd or internal is not formatted.
 gofmt_clean() {
 	local files
-	files="$(gofmt -l cmd internal)" || return 1
+	files="$(gofmt -l assets cmd internal)" || return 1
 	if [[ -n "$files" ]]; then
-		echo "not formatted (gofmt -w cmd internal):" >&2
+		echo "not formatted (gofmt -w assets cmd internal):" >&2
 		echo "$files" >&2
 		return 1
 	fi
@@ -99,6 +99,15 @@ else
 	if [[ $server -eq 1 ]]; then
 		script_check "tests against the real OpenVPN server" vpn-ns.sh \
 			"$heavy" --alone -- "$root/scripts/vpn-ns.sh" -- go test -race -p 1 -tags tube_server ./...
+		# gtube end to end: the real program in a window of the headless compositor, against the
+		# real server, both inside the private namespace.
+		if command -v sway >/dev/null 2>&1 && command -v dbus-run-session >/dev/null 2>&1; then
+			script_check "gtube against the real OpenVPN server, in a window" vpn-ns.sh \
+				"$heavy" --alone -- "$root/scripts/vpn-ns.sh" -- "$root/scripts/headless.sh" -- \
+				go test -race -tags tube_server,tube_display ./cmd/gtube/...
+		else
+			echo "==> gtube against the real OpenVPN server, in a window: skipped, sway is not installed (sudo dnf install sway grim dbus-daemon)"
+		fi
 	else
 		echo "==> tests against the real OpenVPN server: skipped, --no-server"
 	fi

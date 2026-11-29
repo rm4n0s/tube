@@ -27,11 +27,12 @@ This repository is **GPL-2.0-only** (the user, 2026-11-25), because gopenvpn-con
 - Update golden files: `go test ./internal/tui -run Golden -update-goldens`, then review every changed file (the golden files of the TUI are text)
 - Update the golden images of gtube: `go test ./internal/gui -run Golden -update-goldens`, then open and look at every changed PNG
 - Tests that open a real window (tag `tube_display`), only in a headless compositor: `scripts/headless.sh -- go test -tags tube_display ./internal/gui/... ./cmd/gtube/...`
+- gtube end to end, the real program in a window against the real server: `scripts/vpn-ns.sh -- scripts/headless.sh -- go test -race -tags tube_server,tube_display ./cmd/gtube/...`
 - All the checks of "Definition of done" in one command: `scripts/checks.sh`
 - Heavy commands (full test runs, lint, the tests against the real server): through `scripts/heavy.sh`, see "Memory (OOM)"; `scripts/checks.sh` does it itself
 - Vet: `go vet ./...`
 - Lint: `golangci-lint run`
-- Format: `gofmt -w cmd internal`
+- Format: `gofmt -w assets cmd internal`
 - Run it: `go run ./cmd/tube <application> [arguments]` (it uses your real profiles)
 - Run it isolated from your profiles: `scripts/isolated.sh [--config <fixture dir>] -- go run ./cmd/tube <application> [arguments]`
 - Make a proof of the TUI: `scripts/tui-proof.sh <out.txt> ...` (docs/IMPLEMENTATION.md "Proof methods")
@@ -43,9 +44,9 @@ This repository is **GPL-2.0-only** (the user, 2026-11-25), because gopenvpn-con
 A script that a step of `docs/IMPLEMENTATION.md` adds does not exist before that step.
 
 ## Definition of done
-Before reporting a task as finished, run `gofmt` (on `cmd` and `internal`), `go vet ./...`, `golangci-lint run` and `go test -race ./...`, and fix anything they report. Say so explicitly if any step was skipped or failed. Also:
+Before reporting a task as finished, run `gofmt` (on `assets`, `cmd` and `internal`), `go vet ./...`, `golangci-lint run` and `go test -race ./...`, and fix anything they report. Say so explicitly if any step was skipped or failed. Also:
 - `CGO_ENABLED=0 go build ./...` and `CGO_ENABLED=0 go test ./...` pass (proves Tube stays cgo-free)
-- From the step that adds them: `scripts/vpn-ns.sh -- go test -race -p 1 -tags tube_server ./...` passes
+- From the step that adds them: `scripts/vpn-ns.sh -- go test -race -p 1 -tags tube_server ./...` passes, and so does gtube end to end (`scripts/vpn-ns.sh -- scripts/headless.sh -- go test -race -tags tube_server,tube_display ./cmd/gtube/...`)
 - `scripts/error-tags.sh --untested` prints nothing (every error Tag has a test that asserts its route; `docs/ERROR-TAGS-UNTESTED.md` is the only exception list)
 - Every new exported identifier has a doc comment, and every Go file has its SPDX line
 - Every changed golden file has been looked at, not just regenerated
@@ -62,7 +63,7 @@ Before reporting a task as finished, run `gofmt` (on `cmd` and `internal`), `go 
 - `internal/gui/...` holds the windows of gtube, on Glutter. It imports `internal/app` and `internal/desk`, and nothing imports it but `cmd/gtube`
 - `internal/desk/` is the application behind gtube's menu window: the applications of the desktop and the launchers. It imports the core and no UI library
 - `internal/core/desktopentry`, `deskapps`, `icons` and `launchers` read the desktop's files and write the launchers (SPEC §21); the first three are taken from Jailcat
-- `assets/` holds the files that are built into the programs (`embed`): Tube's logo as the badge of an icon and as the icon of the tray
+- `assets/` holds the files that are built into the programs (`embed`): Tube's logo as the badge of an icon and as the icon of the tray. Package `assets` imports nothing of the module; its `README.md` says how each file is made
 - `internal/archtest/` checks the package boundaries and forbidden imports, and holds the error-tag tool
 - `docs/SPEC.md` is the specification; `docs/IMPLEMENTATION.md` is the step-by-step plan; `docs/IMPLEMENTED.md` logs finished steps; `docs/implemented-proof-images/` holds each step's proofs
 - `scripts/` holds helper scripts
@@ -74,7 +75,7 @@ Before reporting a task as finished, run `gofmt` (on `cmd` and `internal`), `go 
 - Pass `context.Context` as the first parameter of anything that does I/O (files, processes, network). Name it `ctx`
 - Tests are table-driven
 - No global mutable state and no singletons. Package-level read-only values are fine and are never reassigned
-- Prefer the standard library. Allowed dependencies: `github.com/rm4n0s/gopenvpn-conn` (v1.0.4 or newer; the packages `openvpn` and `ovpn`, not `vpnnet`), `github.com/rm4n0s/errors`, `golang.org/x/sys`, `charm.land/bubbletea/v2` and `charm.land/lipgloss/v2` (only under `internal/tui` and `cmd/tube`), `github.com/rm4n0s/glutter` (v1.17.18 or newer; only under `internal/gui` and `cmd/gtube`), and what these bring in. A step that first imports one of them adds it with `go get <module>@<version>`. Ask before adding any other
+- Prefer the standard library. Allowed dependencies: `github.com/rm4n0s/gopenvpn-conn` (v1.0.4 or newer; the packages `openvpn` and `ovpn`, not `vpnnet`), `github.com/rm4n0s/errors`, `golang.org/x/sys`, `charm.land/bubbletea/v2` and `charm.land/lipgloss/v2` (only under `internal/tui` and `cmd/tube`), `github.com/rm4n0s/glutter` (v1.17.19 or newer; only under `internal/gui` and `cmd/gtube`), and what these bring in. A step that first imports one of them adds it with `go get <module>@<version>`. Ask before adding any other
 - **No cgo**: never write `import "C"`. If a C library is ever needed, ask first
 - Linux and macOS: code that needs Linux (namespaces, TUN, netlink) is in `_linux.go` files or in packages that only build for Linux; code that needs macOS (the helper, utun, pf, the launcher) is in `_darwin.go` files or in `internal/core/helper`. What can be plain Go (the messages, the text of the rules of pf, the rewriting of addresses, the SOCKS proxy) has no OS tag, so it is tested on both. Nothing is written for a third system until the user asks
 - Only Bubble Tea's `Update` touches the TUI's model. Other goroutines (the VPN connection, the application that runs, timers) hand work over through a `tea.Msg`
@@ -85,7 +86,7 @@ Before reporting a task as finished, run `gofmt` (on `cmd` and `internal`), `go 
 - Read the source of a library in the Go module cache when its behavior is unclear (`go list -m -f '{{.Dir}}' github.com/rm4n0s/gopenvpn-conn`); gopenvpn-conn's `README.md` and `docs/SPEC.md` describe its use and design
 
 ## Using Glutter
-- Glutter v1.17.18 or newer. The windows import one package, `m "github.com/rm4n0s/glutter/material"`; SVG images are drawn with `github.com/rm4n0s/glutter/svg`; the tray, the notifications and the file chooser are in `github.com/rm4n0s/glutter/desktop`
+- Glutter v1.17.19 or newer (the tray of a hidden window follows the state from that version on). The windows import one package, `m "github.com/rm4n0s/glutter/material"`; SVG images are drawn with `github.com/rm4n0s/glutter/svg`; the tray, the notifications and the file chooser are in `github.com/rm4n0s/glutter/desktop`
 - Write gtube's own widgets the way Glutter's are: `NewX(required..., opts ...XOpts) *X`, required parameters positional, optional ones in a trailing options struct, `child` and `children` last. Name a `BuildContext` `bc`, never `ctx`
 - Glutter's source is in the module cache (`go list -m -f '{{.Dir}}' github.com/rm4n0s/glutter`); read its `docs/GUIDE.md`, the part of `docs/SPEC.md` and the example (`examples/tray`, `examples/todo`) before using a part of it for the first time. Do not trust memory: it changes fast
 - A plain `go build` and a plain `go test` are release builds of Glutter: no asserts, no `GLUTTER_DEV_*` hooks, and `foundation.SetDebugDefaultTargetPlatformOverride` panics. gtube's tests need none of it: on Linux a test's target platform is Linux (`guitest.New` fails the test when it is not), so `go test ./...` runs them as they are, with no build tag
@@ -217,5 +218,6 @@ A run that uses too much memory is killed by the OS (exit 137) and takes the ses
 - TUI tests drive the Bubble Tea model directly (`Update` with key, mouse and window-size messages, then compare `View`) with a fake clock, a fixed color profile and the fake application of `apptest`; golden files are text, without the colors. The add page of the tests lists folders held in memory, never the machine's, and their clipboard is a function of the test, for reading and for copying, never the machine's. No terminal needed
 - Proofs of the TUI run it isolated in a private tmux server (`scripts/tui-proof.sh`), never with the user's profiles
 - Every error Tag has a route test
+- A headless compositor has no input device, so nothing in it can be clicked with `swaymsg`: a test or a proof that clicks in the real gtube uses the virtual pointer of `internal/gui/guitest/wlpointer` (`scripts/gui-proof.sh --click` does). Every widget test gets its fake desktop from `guitest.New`, so that nothing of gtube ever asks the session bus of the machine
 - The windows of gtube are tested with `gluttertest` (`PumpWidget`, `Pump`, `Tap`, `EnterText`, finders) over the fake application of `apptest` and the fake of `internal/desk`, with the test's clock and `Tester.FakeDesktop()` for the file chooser, the tray and the notifications; no display needed. A page gets a golden image (`Tester.MatchesGolden`), which is looked at when it changes
 - Desktop entries, applications and icons are tested on fixtures in `testdata/`; what a launcher writes is compared with golden text

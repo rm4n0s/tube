@@ -3,8 +3,10 @@
 package gui
 
 import (
+	"bytes"
 	"context"
 	"image/png"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"testing"
@@ -19,20 +21,26 @@ import (
 	"github.com/rm4n0s/tube/internal/gui/guitest"
 )
 
-// window is a window of gtube in a test: the tester, the fake application under it and the
-// clock of the test.
+// window is a window of gtube in a test: the tester, the fake desktop, the fake application
+// under it and the clock of the test.
 type window struct {
 	t     *testing.T
 	ts    *gluttertest.Tester
+	fd    *gluttertest.FakeDesktop
 	fake  *apptest.Fake
 	clock *clock.Fake
+	// log is what the windows logged.
+	log *bytes.Buffer
 }
 
 // open pumps the app over the application and waits for its first snapshot.
 func open(t *testing.T, a app.Application, fake *apptest.Fake) *window {
 	t.Helper()
-	w := &window{t: t, ts: guitest.New(t), fake: fake, clock: clock.NewFake(apptest.SampleTime)}
-	w.ts.PumpWidget(NewApp(a, w.clock))
+	ts, fd := guitest.New(t)
+	w := &window{t: t, ts: ts, fd: fd, fake: fake, clock: clock.NewFake(apptest.SampleTime), log: &bytes.Buffer{}}
+	// The log is written on the UI goroutine, which is the one of the test.
+	logger := slog.New(slog.NewJSONHandler(w.log, nil))
+	w.ts.PumpWidget(NewApp(a, w.clock, AppOpts{Logger: logger}))
 	w.until("the first snapshot", func() bool { return w.shell().loaded || w.shell().err != nil })
 	// The buttons that the snapshot turns on change their colors over a moment.
 	w.ts.PumpAndSettle()

@@ -207,19 +207,27 @@ func (s *shellState) started(err error) {
 		s.Widget().app.ResizeOutput(outputCols, outputRows)
 		s.readRun()
 		s.networkSelected = s.run.ProfileID
+		s.askTray()
 	})
 }
 
-// readRun reads the run state; when the application has ended, the window ends with it
-// (docs/SPEC.md §20.6, D31).
+// readRun reads the run state, from the start of the application on, whichever page is shown;
+// when the application has ended, the window ends with it (docs/SPEC.md §20.6, D31).
 func (s *shellState) readRun() {
-	if s.page != pageRun {
+	if !s.result.Started {
 		return
 	}
+	before := s.run.State
 	s.run = s.Widget().app.RunState()
-	if s.run.Started && !s.run.AppRunning && !s.ending {
-		s.ending = true
-		s.setResult(Result{Started: true, Ended: true})
-		s.binding.ExitApplication(ui.AppExitTypeRequired)
+	if s.run.Started && !s.run.AppRunning {
+		if !s.ending {
+			s.ending = true
+			s.setResult(Result{Started: true, Ended: true})
+			s.binding.ExitApplication(ui.AppExitTypeRequired)
+		}
+		return
+	}
+	if before != "" && s.run.State != before {
+		s.stateChanged()
 	}
 }

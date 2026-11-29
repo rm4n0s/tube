@@ -30,10 +30,18 @@ func running(t *testing.T, change func(f *apptest.Fake)) *window {
 func runningOver(t *testing.T, a app.Application, fake *apptest.Fake) *window {
 	t.Helper()
 	w := open(t, a, fake)
+	startRun(w)
+	return w
+}
+
+// startRun connects a profile that asks nothing and waits for the run screen, with the tray
+// icon when the desktop of the test shows one.
+func startRun(w *window) {
+	w.t.Helper()
 	connectProfile(w, "id-home")
 	w.until("the run screen", func() bool { return w.shell().page == pageRun })
+	w.until("the answer about the tray", func() bool { return w.shell().trayAsked })
 	w.ts.PumpAndSettle()
-	return w
 }
 
 // showTab shows a tab of the run screen.

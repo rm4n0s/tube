@@ -70,7 +70,7 @@ func TestAddWithTheFileChooser(t *testing.T) {
 	fake := apptest.Sample()
 	fake.Snap.AddFolder = "/home/ada/Downloads"
 	w := open(t, fake, fake)
-	fd := w.ts.FakeDesktop()
+	fd := w.fd
 	openAddDialog(w)
 	w.tap(keyAddBrowse)
 	fd.WaitFor("the file chooser", func() bool { return fd.PendingFileChoosers() == 1 })
@@ -96,7 +96,7 @@ func TestAddWithTheFileChooser(t *testing.T) {
 
 func TestAddWithTheFileChooserCancelled(t *testing.T) {
 	w := sample(t)
-	fd := w.ts.FakeDesktop()
+	fd := w.fd
 	openAddDialog(w)
 	w.tap(keyAddBrowse)
 	fd.WaitFor("the file chooser", func() bool { return fd.PendingFileChoosers() == 1 })

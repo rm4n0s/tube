@@ -54,7 +54,7 @@ The milestones M9 to M11 (gtube; the user, 2026-11-29) were added after M7 was p
 
 10. **The standard checks must all pass.** `scripts/checks.sh` runs them from the repo root, in this order, each heavy one through `scripts/heavy.sh`:
     ```sh
-    test -z "$(gofmt -l cmd internal)"
+    test -z "$(gofmt -l assets cmd internal)"
     go vet ./...
     golangci-lint run
     golangci-lint run --build-tags tube_server,tube_display
@@ -64,6 +64,7 @@ The milestones M9 to M11 (gtube; the user, 2026-11-29) were added after M7 was p
     scripts/error-tags.sh --untested                                # prints nothing
     scripts/headless.sh -- go test -tags tube_display ./cmd/gtube/... ./internal/gui/...   # from step 9.1
     scripts/vpn-ns.sh -- go test -race -p 1 -tags tube_server ./...      # from step 1.4, alone
+    scripts/vpn-ns.sh -- scripts/headless.sh -- go test -race -tags tube_server,tube_display ./cmd/gtube/...   # from step 9.6, alone
     ```
     While you work, run the tests of the package you are changing (`go test ./internal/core/profiles`), and `scripts/checks.sh --no-server` when you think you are done; run the full `scripts/checks.sh` once at the end. A check that fails is fixed in the code, not in the check.
 11. **Proofs.** Only when the step has a **Proof** item:
@@ -99,7 +100,7 @@ The milestones M9 to M11 (gtube; the user, 2026-11-29) were added after M7 was p
 
 **Method U (the TUI).** `scripts/tui-proof.sh` (written in step 5.2) builds `tube`, runs it isolated in a private tmux server, sends keys, and saves the screen as text. A proof is looked at, not compared: after making one, open the file and check it against the step's description.
 
-**Method G (gtube).** `scripts/gui-proof.sh` (written in step 9.1) builds `gtube`, runs it isolated (as `scripts/isolated.sh` does) in a headless compositor with a session bus of its own, clicks where the step says, and saves the window as a PNG. Nothing of it appears on the user's desktop. Open the image (the Read tool shows it) and check it against the step's description.
+**Method G (gtube).** `scripts/gui-proof.sh` (written in step 9.1) builds `gtube`, runs it isolated (as `scripts/isolated.sh` does) in a headless compositor with a session bus of its own, clicks where the step says (with a virtual pointer, `internal/gui/guitest/wlclick`: the headless compositor has no input device, and `swaymsg`'s `cursor press` reaches no window), and saves the window as a PNG. Nothing of it appears on the user's desktop. Open the image (the Read tool shows it) and check it against the step's description.
 
 **Method W (a widget).** A `gluttertest` test of `internal/gui` pumps the page over the fake application and checks it against its golden image (`Tester.MatchesGolden`); when `TUBE_PROOF_DIR` is set, the same test also writes `Tester.Screenshot()` there as `<id>-<name>.png`. Run it with `TUBE_PROOF_DIR=$PWD/docs/implemented-proof-images go test ./internal/gui -run <Test>`.
 
@@ -148,7 +149,7 @@ These are the mistakes that are easy to make in this project. Read them before e
 8. **Inside `scripts/vpn-ns.sh` the tests run as uid 0** (of a user namespace). A test that needs the mode bits to stop it (`notRoot(t)`) skips there, and that is right. Code must use `os.Getuid()` and `os.Getgid()`, never a number and never "0 means root of the machine".
 9. **`/proc/self/exe` in a test is the test binary.** A package whose tests start the keeper has a `TestMain` whose first lines are `if sandbox.IsKeeper() { os.Exit(sandbox.KeeperMain()) }` (step 2.2), then `sandboxtest.HandleProbe()` (step 2.3: the test binary is also the application of many tests). Without the first the "keeper" runs the tests again, for ever; without the second the "application" does.
 10. **Golden files**: never pass `-update-goldens` to `./...`; name the package (`go test ./internal/tui -run Golden -update-goldens`). Then open every changed file and read it.
-11. `gofmt -l cmd internal` also looks at `testdata`: a Go file in `testdata` must be formatted too.
+11. `gofmt -l assets cmd internal` also looks at `testdata`: a Go file in `testdata` must be formatted too.
 12. **Nothing of the user's.** No test starts `firefox`, reads `~/.config/tube`, or talks to a server on the internet. A test that needs a program uses `ping`, `getent`, `sh` (and skips when it is missing) or the test binary itself under another role.
 
 **The namespace**
@@ -2352,14 +2353,14 @@ Not shown yet, and shown in step 8.1: the device with `A A` as its addresses; th
 **Tasks**
 
 1. `assets`: package `assets` with `TrayIcon() []byte` (a PNG of Tube's logo, 64 pixels, made once with `rsvg-convert -w 64 -h 64 docs/logo.svg`; the README says how, so that it can be made again) and a test that it decodes to 64x64. archtest: `assets` imports nothing of the module.
-2. `tray.go`: while the run state says that the application runs, the Shell is wrapped in `desktop.NewSystemTray` with the icon, the tooltip and the menu of SPEC §20.5; the lines of the menu follow the run state. `desktop.TrayAvailable` is asked once, in `State.Go`, when the run screen opens.
+2. `tray.go`: while the run state says that the application runs, the Shell is wrapped in `desktop.NewSystemTray` with the icon, the tooltip and the menu of SPEC §20.5; the lines of the menu follow the run state. `desktop.TrayAvailable` is asked once, in `State.Go`, when the run screen opens. The tray must follow the state while the window is hidden too, which needs Glutter v1.17.19 (`go get github.com/rm4n0s/glutter@v1.17.19`, `go mod tidy`): on v1.17.18 a hidden window built nothing, and the user had it fixed in Glutter (2026-11-29: "Fix the glutter, it is in the same github-projects folder, publish and then update glutter for this project").
 3. Closing (an `AppLifecycleListener`'s `OnExitRequested`, as `examples/tray`): before the application runs, exit; while it runs, hide the window when there is a tray, minimize it when there is none (the message of §20.5, once); after `Stop` was confirmed or the application ended, exit.
 4. Notifications (SPEC §20.5): the first hide of a run; and, while the window is hidden or minimized, the changes of state that §20.5 names. Each is `desktop.ShowNotification` in `State.Go`, with the action that shows the window. A failure is logged once (the Shell gets a `*slog.Logger` in its options; nil logs nothing).
 5. `Stop` on the run screen: the question, then `App.Stop`; the window ends when the run state says the application ended (step 9.4, task 4).
 6. `e2e_server_test.go`: under `scripts/vpn-ns.sh` and `scripts/headless.sh` together, the built gtube runs `ping -c 2 <the server's tunnel address>` with the test profile of `vpntest`: the test double-clicks the profile's row with `swaymsg`, waits for gtube to end, and expects status 0 and no process left. When sway cannot run inside the namespace of `vpn-ns.sh`, say so in the entry, keep the test for a machine where it can, and add the manual check.
 7. `docs/MANUAL-CHECKS.md`: `gtube firefox` with a real provider (the window, the tray on a desktop that has one, the minimized window on GNOME without the extension, the notifications, `Stop`).
 
-**Tests**: closing before the application runs ends the app; while it runs, the window is hidden and nothing exits (with a tray), minimized (without one); the tray's menu for each state; `Show Tube` and a click on the icon bring the window back; `Disconnect` and `Stop <application> and quit` of the menu call the App; the notifications: the first hide, each change of state while hidden, none while the window is shown, and no text of one has a secret; `Stop` asks and stops; goldens: `run-stop-question`.
+**Tests**: closing before the application runs ends the app; while it runs, the window is hidden and nothing exits (with a tray), minimized (without one); the tray's menu for each state, and its menu and tooltip after each change of state while the window is hidden; `Show Tube` and a click on the icon bring the window back; `Disconnect` and `Stop <application> and quit` of the menu call the App; the notifications: the first hide, each change of state while hidden, none while the window is shown, and no text of one has a secret; `Stop` asks and stops; goldens: `run-stop-question`.
 
 **Proof**: method G `9.6-run.png`: the real gtube in the headless compositor, running `ping` against the test server (inside `scripts/vpn-ns.sh`), on its Status tab. When task 6 could not run there, method W `9.6-stop.png` instead, and the entry says why.
 

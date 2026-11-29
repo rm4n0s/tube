@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # gui-proof.sh makes a proof of gtube (method G of docs/IMPLEMENTATION.md): it builds gtube, runs
 # it isolated (scripts/isolated.sh) inside a headless compositor (scripts/headless.sh), clicks
-# where it is told, and saves the window as a PNG. Nothing of it appears on the user's desktop,
+# where it is told (with a virtual pointer: internal/gui/guitest/wlclick), and saves the window
+# as a PNG. Nothing of it appears on the user's desktop,
 # and gtube sees neither the user's profiles nor the applications and icons of the machine.
 #
 #   scripts/gui-proof.sh <out.png> [--config <fixture dir>] [--desktop <fixture dir>] [--size 1000x700]
@@ -83,25 +84,15 @@ if [[ "${1:-}" == "--inside" ]]; then
 	fi
 	sleep 1
 
-	click() {
-		local x="${1%,*}" y="${1#*,}"
-		swaymsg -q seat seat0 cursor set "$x" "$y"
-		swaymsg -q seat seat0 cursor press button1
-		swaymsg -q seat seat0 cursor release button1
-	}
+	# The headless compositor has no input device, so its seat has no pointer: wlclick gives it
+	# a virtual one for each click (internal/gui/guitest/wlpointer).
 	for step in "${steps[@]}"; do
 		kind="${step%%=*}"
 		value="${step#*=}"
 		case "$kind" in
 		sleep) sleep "$value" ;;
-		click)
-			click "$value"
-			sleep 0.5
-			;;
-		double-click)
-			click "$value"
-			sleep 0.1
-			click "$value"
+		click | double-click)
+			"$TUBE_PROOF_WLCLICK" "$TUBE_PROOF_SIZE" "$kind" "$value"
 			sleep 0.5
 			;;
 		shot) grim "$value" ;;
@@ -168,7 +159,8 @@ mkdir -p "$(dirname "$out")"
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/tube-gui-proof.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
-(cd "$root" && go build -o "$work/gtube" ./cmd/gtube)
+(cd "$root" && go build -o "$work/gtube" ./cmd/gtube && go build -o "$work/wlclick" ./internal/gui/guitest/wlclick)
+export TUBE_PROOF_WLCLICK="$work/wlclick" TUBE_PROOF_SIZE="$size"
 
 iso=("$root/scripts/isolated.sh")
 [[ -n "$config" ]] && iso+=(--config "$config")

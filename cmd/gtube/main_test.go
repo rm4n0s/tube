@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"log/slog"
 	"os"
 	"strings"
 	"testing"
@@ -191,7 +192,10 @@ type finished struct {
 	status int
 	err    error
 	calls  int
+	log    *slog.Logger
 }
+
+func (f *finished) Logger() *slog.Logger { return f.log }
 
 func (f *finished) Finish() (int, error) {
 	f.calls++
@@ -221,8 +225,14 @@ func TestTheStatusIsTheApplications(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			var errOut bytes.Buffer
 			c := cli{stdout: io.Discard, stderr: &errOut}
-			c.windows = func(context.Context, app.Application, gui.Options) (gui.Result, error) { return tt.res, tt.winErr }
-			a := &finished{status: 3, err: tt.finishErr}
+			a := &finished{status: 3, err: tt.finishErr, log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+			c.windows = func(_ context.Context, _ app.Application, opts gui.Options) (gui.Result, error) {
+				// The windows log to the log of Tube.
+				if opts.Log != a.log {
+					t.Error("the windows did not get the log of Tube")
+				}
+				return tt.res, tt.winErr
+			}
 			if got := c.runWindows(context.Background(), a, flags{target: tt.target}); got != tt.wantStatus {
 				t.Errorf("status %d, want %d", got, tt.wantStatus)
 			}
