@@ -132,6 +132,7 @@ cmd/gtube ─► internal/gui ──► internal/app ──► internal/core/...
 | `cmd/gtube` | `main` of gtube: the keeper's entry (§8.1), the arguments (§20.1), then the window |
 | `internal/gui` | The windows of gtube, on Glutter (§20, §21.6). `internal/gui/guitest` is the support of its tests; `guitest/wlpointer` is the pointer of the tests and proofs that run the real gtube in a headless compositor, and `guitest/wlclick` the command of it (§16.7) |
 | `internal/desk` | The application behind gtube's menu window: finds the applications of the desktop, and makes, lists and removes the menu entries (§21). It imports the core and no UI library |
+| `internal/desk/desktest` | Test support for the menu window: a fake desk with fixed applications, launchers and icons |
 | `internal/core/desktopentry` | Reads and writes `.desktop` files: groups, localized keys, the quoting and the field codes of `Exec` (§21.2). From Jailcat |
 | `internal/core/deskapps` | Finds the applications: the desktop entries of the XDG folders and the programs of `PATH`, and searches them (§21.2, §21.3). From Jailcat |
 | `internal/core/icons` | Finds an application's icon (the Icon Theme Specification) and writes the icon of a menu entry: the application's icon with Tube's logo on it (§21.5). From Jailcat |
@@ -1028,6 +1029,7 @@ X-Tube-Launcher=tube-firefox
 
 - Before anything is written, every target is looked at. A file that is missing is written. A file that has Tube's header with this launcher's name (`# tube-launcher: <name>` in its first lines; in the icon the comment `<!-- tube-launcher: <name> -->`) is gtube's and is written over. Anything else is a conflict: the install fails with `LauncherFileExists`, which names the file, nothing is written, and the user chooses another launcher name.
 - **Remove** deletes the files of the record that still have the header, leaves a file that no longer has it (it says which, in the message), and then deletes the record's folder. A file that is already gone is not an error.
+- No two launchers have the same name: an install under the name of a launcher of another application, or of a broken one, is refused (`LauncherNameTaken`).
 - **Update** is an install over the launcher's own files: it is how a launcher gets a new path of gtube, a new icon, or another menu name. A file of the earlier install that the new one no longer has (the desktop entry and the icon, after `In the application menu` was turned off; the program of the bin folder, after `In the bin folder` was) is deleted when it still has the header.
 - gtube runs neither `update-desktop-database` nor `gtk-update-icon-cache`: the desktops notice new files in the user's folders themselves.
 
@@ -1042,7 +1044,7 @@ The icon of a launcher is always an SVG, written as text; nothing is rasterized 
 - **A PNG source** (at most 4096 pixels wide or high, at most 4 MiB) is put in as a `data:image/png` image.
 - **Tube's logo** (`assets/badge.svg`: the logo of `docs/logo.svg`, round, with a white rim) lies over the lower right corner, 45% of the icon's width (the user, 2026-11-29: "on their app's logo will have the logo of tube").
 - **Without a usable icon** (none, another format, a source that is refused) the icon is a rounded square in a color that follows from the launcher's name, with the first letter of the menu name, and the logo over its corner; the window says why.
-- In gtube's window the icons are drawn with Glutter's `svg` package and its image widgets; an icon that cannot be drawn shows a plain application icon, and the error goes to the log.
+- In gtube's window the icons are drawn with Glutter's `svg` package and its image widgets; an icon that cannot be drawn shows a plain application icon, and the error goes to the log. The window never gets the file of an icon as it is: an application's own icon, and an icon that gtube installed, reach it as an SVG that was read and cleaned in the same way (a PNG inside it as a `data:` image), without the logo for the application's own.
 
 ### 21.6 The window
 

@@ -104,6 +104,26 @@ func Compose(ctx context.Context, source Source, badge []byte, name, letter stri
 	return []byte(b.String()), note, nil
 }
 
+// Picture writes an application's own icon, or an icon that gtube installed, as an SVG that a
+// window draws (docs/SPEC.md §21.5, §21.6): the source over the canvas of a launcher's icon,
+// read and cleaned as Compose does it, without a badge and without the mark of a launcher. ok is
+// false, and the picture nil, when there is no source, when it cannot be used, and when ctx has
+// ended: the window then draws a sign of its own. The result is the same for the same file.
+func Picture(ctx context.Context, source Source) (svg []byte, ok bool) {
+	content, _ := sourceNode(ctx, source)
+	if content == nil || ctx.Err() != nil {
+		return nil, false
+	}
+	root := element("svg",
+		"xmlns", nsSVG, "xmlns:xlink", nsXLink,
+		"width", canvasSize, "height", canvasSize, "viewBox", "0 0 "+canvasSize+" "+canvasSize)
+	root.add(content)
+	var b strings.Builder
+	b.WriteString("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
+	root.write(&b, 0, false)
+	return []byte(b.String()), true
+}
+
 // sourceNode makes the nested <svg> of a source over the whole canvas. For a source that cannot
 // be used the node is nil and reason says why, in words that end the sentence "the application's
 // icon cannot be used: it ..."; for no source at all both are empty.
