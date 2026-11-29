@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/rm4n0s/tube/internal/core/sandbox"
 	"github.com/rm4n0s/tube/internal/core/storage"
 )
 
@@ -50,20 +51,54 @@ func (a *App) ownProfileDir(name string) string {
 	return filepath.Join(a.dirs.State, name+"-profile")
 }
 
-// applicationArgv is the argv that the application is started with, and a line for the user
-// about it, or "". Firefox and Thunderbird get "--no-remote --profile <Tube's own folder>"
-// after their name, unless the user's arguments choose a profile. When the folder cannot be
-// made the application is not started: on the user's profile it could open outside the VPN.
-func (a *App) applicationArgv(ctx context.Context) ([]string, string, error) {
+// startArgs is how the application is started: its argv, a line for the user about it or "",
+// and the folder of Tube's own profile that it runs on, or "".
+type startArgs struct {
+	argv       []string
+	note       string
+	ownProfile string
+}
+
+// applicationArgv is how the application is started. Firefox and Thunderbird get "--no-remote
+// --profile <Tube's own folder>" after their name, unless the user's arguments choose a
+// profile. When the folder cannot be made the application is not started: on the user's
+// profile it could open outside the VPN.
+func (a *App) applicationArgv(ctx context.Context) (startArgs, error) {
 	argv := a.opts.Argv
 	name, ok := ownProfileProgram(argv[0])
 	if !ok || choosesProfile(argv[1:]) {
-		return argv, "", nil
+		return startArgs{argv: argv}, nil
 	}
 	dir := a.ownProfileDir(name)
 	if err := storage.EnsureDir(ctx, dir); err != nil {
-		return nil, "", err
+		return startArgs{}, err
 	}
-	own := append([]string{argv[0], "--no-remote", "--profile", dir}, argv[1:]...)
-	return own, name + " runs on a profile of its own, which Tube keeps: it is apart from a " + name + " that is already open", nil
+	return startArgs{
+		argv:       append([]string{argv[0], "--no-remote", "--profile", dir}, argv[1:]...),
+		note:       name + " runs on a profile of its own, which Tube keeps: it is apart from a " + name + " that is already open",
+		ownProfile: dir,
+	}, nil
+}
+
+// notes are the lines of a session about how the application is started: the note of its
+// profile, and on macOS the line about the names of programs that do not use the proxy
+// (docs/SPEC.md §19.9), which Firefox and Thunderbird on Tube's own profile do use.
+func (sa startArgs) notes() []string {
+	var out []string
+	if sa.note != "" {
+		out = append(out, sa.note)
+	}
+	if n := sandbox.NamesNote(sa.ownProfile != ""); n != "" {
+		out = append(out, n)
+	}
+	return out
+}
+
+// sandboxOptions are o with what every run gives the sandbox: Tube's version, which the macOS
+// helper must have too (§19.3), and the folder of Tube's own profile, where tube-socks' user.js
+// goes (§19.9).
+func (sa startArgs) sandboxOptions(o sandbox.Options) sandbox.Options {
+	o.Version = Version()
+	o.OwnProfile = sa.ownProfile
+	return o
 }

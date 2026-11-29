@@ -13,6 +13,7 @@ import (
 	"github.com/rm4n0s/tube/internal/core/helper"
 	"github.com/rm4n0s/tube/internal/core/helperwire"
 	"github.com/rm4n0s/tube/internal/core/sandbox"
+	"github.com/rm4n0s/tube/internal/core/socks"
 	"golang.org/x/sys/unix"
 )
 
@@ -27,6 +28,15 @@ const (
 func runLauncher() {
 	if sandbox.IsLauncher() {
 		os.Exit(sandbox.LauncherMain())
+	}
+}
+
+// runSocks runs tube-socks, the proxy of a run's names, and ends the process, when a launcher
+// started this binary as tube-socks (docs/SPEC.md §19.9). The launcher gave it the slot's group
+// as its real group, so it is no launcher itself.
+func runSocks() {
+	if len(os.Args) > 0 && os.Args[0] == socks.Argv0 {
+		os.Exit(socks.Main())
 	}
 }
 

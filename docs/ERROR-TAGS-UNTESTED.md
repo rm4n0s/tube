@@ -30,6 +30,7 @@ Every error Tag has a test that asserts its route (CLAUDE.md "Definition of done
 - `MacLauncherProbeFailed`: sending the probe fails only when the machine has no route to 192.0.2.1 at all (no default route); a test does not remove the machine's routes
 - `MacLauncherTellFailed`: the pipe to a launcher that was just started takes the 49 bytes of the header at once, unless the launcher already died, a moment that a test cannot hit
 - `MacSignalFailed`: a signal from Tube to its own child fails only with `ErrProcessDone`, which is not an error
+- `MacSocksStartFailed`: making tube-socks' command fails only when `socketpair` fails, which happens only when the process is out of descriptors, or when `os.Executable` fails, which does not happen on macOS; a test cannot cause either without breaking the rest of the test process
 - `NetlinkBindFailed`: binding a netlink socket with port id 0 lets the kernel choose a free one, which does not fail
 - `NetlinkSocketFailed`: `socket(AF_NETLINK, SOCK_RAW, NETLINK_ROUTE)` fails only when the process is out of file descriptors or memory, which a test cannot cause without breaking the rest of the test process
 - `ProfileMetaEncodeFailed`: `json.MarshalIndent` of `meta`, a struct of strings, an int and times, cannot fail
@@ -44,3 +45,4 @@ Every error Tag has a test that asserts its route (CLAUDE.md "Definition of done
 - `SandboxReceiveFailed`: `recvmsg` on a socket pair fails only when the socket is closed, which has its own Tag (`SandboxSocketClosed`)
 - `SandboxSocketFailed`: `net.FileConn` of a socket of AF_UNIX fails only when the process is out of file descriptors
 - `SandboxSocketPairFailed`: `socketpair(AF_UNIX, SOCK_SEQPACKET)` fails only when the process is out of file descriptors or memory
+- `SocksListenFailed`: listening on 127.0.0.1 port 0 fails only when the process is out of descriptors or the machine has no loopback, which a test cannot cause without breaking the rest of the test process

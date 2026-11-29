@@ -16,12 +16,14 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"io"
 	"net"
 	"net/netip"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -29,12 +31,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rm4n0s/tube/internal/core/dnstest"
 	"github.com/rm4n0s/tube/internal/core/errtest"
 	"github.com/rm4n0s/tube/internal/core/helper"
 	"github.com/rm4n0s/tube/internal/core/helperwire"
 	"github.com/rm4n0s/tube/internal/core/packettest"
 	"github.com/rm4n0s/tube/internal/core/sandbox"
 	"github.com/rm4n0s/tube/internal/core/session"
+	"github.com/rm4n0s/tube/internal/core/socks"
 	"github.com/rm4n0s/tube/internal/core/storage"
 	"github.com/rm4n0s/tube/internal/core/storage/storagetest"
 	"github.com/rm4n0s/tube/internal/core/vpn"
@@ -47,7 +51,8 @@ const rootTestVersion = "0.0.0-root-test"
 
 // The environment of the modes of the test binary.
 const (
-	// rootAppVar makes the binary the application, in a mode: net, loop, stubborn-loop or mark.
+	// rootAppVar makes the binary the application, in a mode: net, names, loop, stubborn-loop
+	// or mark.
 	rootAppVar = "TUBE_ROOT_APP"
 	// rootTubeVar makes the binary a Tube that runs a session with the stubborn-loop
 	// application and its temporary folders under the variable's value.
@@ -69,6 +74,10 @@ var (
 	tunnelAddr  = netip.MustParseAddr("10.200.0.2")
 	peerUDP     = netip.MustParseAddrPort("10.200.0.1:7")
 	peerTCP     = netip.MustParseAddrPort("10.200.0.1:80")
+	// peerDNS is the DNS server of the tunnel of the names test, and peerName the name that
+	// it knows: the peer's address.
+	peerDNS  = netip.MustParseAddrPort("10.200.0.1:53")
+	peerName = "tube-root-test.example"
 )
 
 // TestMain: launchd starts the test binary as the test helper, the slots' launchers are copies
@@ -79,6 +88,8 @@ func TestMain(m *testing.M) {
 		os.Exit(helper.Run(context.Background(), os.Args[1:], rootTestVersion, os.Stderr))
 	case sandbox.IsLauncher():
 		os.Exit(sandbox.LauncherMain())
+	case len(os.Args) > 0 && os.Args[0] == socks.Argv0:
+		os.Exit(socks.Main())
 	case os.Getenv(rootAppVar) != "":
 		os.Exit(rootApp(os.Getenv(rootAppVar)))
 	case os.Getenv(rootTubeVar) != "":
@@ -94,6 +105,8 @@ func TestMain(m *testing.M) {
 //     process id into the file, then sends a UDP datagram to the peer and to
 //     the test's UDP listener and connects to its TCP listener, every 100 ms, until it is
 //     ended; stubborn-loop does the same and ignores SIGTERM;
+//   - names writes the port of ALL_PROXY into the file, asks tube-socks for a connection to
+//     peerName port 80, says its reply on standard output, and waits until it is ended;
 //   - mark makes the file.
 func rootApp(mode string) int {
 	say := func(s string) { _, _ = os.Stdout.WriteString(s + "\n") }
@@ -161,6 +174,33 @@ func rootApp(mode string) int {
 			}
 			time.Sleep(100 * time.Millisecond)
 		}
+	case "names":
+		port, ok := strings.CutPrefix(os.Getenv("ALL_PROXY"), "socks5h://127.0.0.1:")
+		if !ok {
+			return fail("ALL_PROXY", syscall.EINVAL)
+		}
+		if err := os.WriteFile(os.Getenv(rootFileVar), []byte(port), 0o600); err != nil {
+			return fail("port", err)
+		}
+		c, err := net.DialTimeout("tcp4", "127.0.0.1:"+port, 5*time.Second)
+		if err != nil {
+			return fail("tube-socks", err)
+		}
+		_ = c.SetDeadline(time.Now().Add(10 * time.Second))
+		req := append([]byte{5, 1, 0, 5, 1, 0, 3, byte(len(peerName))}, peerName...)
+		req = append(req, byte(peerTCP.Port()>>8), byte(peerTCP.Port()))
+		if _, err := c.Write(req); err != nil {
+			return fail("socks write", err)
+		}
+		reply := make([]byte, 12)
+		if _, err := io.ReadFull(c, reply); err != nil {
+			return fail("socks read", err)
+		}
+		say("socks: " + strconv.Itoa(int(reply[3])))
+		_ = c.(*net.TCPConn).SetLinger(0)
+		_ = c.Close()
+		time.Sleep(time.Hour)
+		return 0
 	case "mark":
 		if err := os.WriteFile(os.Getenv(rootFileVar), nil, 0o600); err != nil {
 			return fail("mark", err)
@@ -192,12 +232,13 @@ func rootTube(dir string) int {
 	return status
 }
 
-// peer plays the other end of the tunnel: it echoes UDP to peerUDP, answers a SYN to peerTCP,
-// and keeps what it saw.
+// peer plays the other end of the tunnel: it echoes UDP to peerUDP, answers a SYN to peerTCP
+// and a query for peerName to peerDNS, and keeps what it saw.
 type peer struct {
 	mu      sync.Mutex
 	udp     int
 	syns    int
+	names   []string
 	foreign []string
 }
 
@@ -210,9 +251,16 @@ func (p *peer) answer(packet []byte) [][]byte {
 	if src := packettest.Src(packet); src != tunnelAddr {
 		p.foreign = append(p.foreign, src.String())
 	}
-	if _, dst, _, ok := packettest.ParseUDP4(packet); ok && dst == peerUDP {
+	if src, dst, payload, ok := packettest.ParseUDP4(packet); ok && dst == peerUDP {
 		p.udp++
 		return [][]byte{swapUDP(packet)}
+	} else if ok && dst == peerDNS {
+		name, _, _, _ := dnstest.Question(payload)
+		p.names = append(p.names, name)
+		if answer := dnstest.Answer(payload, peerTCP.Addr(), name == peerName); answer != nil {
+			return [][]byte{packettest.UDP4(dst, src, answer)}
+		}
+		return nil
 	}
 	if packettest.Dst(packet) == peerTCP.Addr() {
 		if synack := packettest.SYNACK4(packet, 1360); synack != nil {
@@ -466,11 +514,17 @@ func alive(pid int) bool {
 // startSession starts a session of the application in the mode, on a tunnel with the peer.
 func startSession(t *testing.T, mode string, extra []string, out *os.File) (*session.Session, *vpntest.Tunnel, *peer) {
 	t.Helper()
+	return startSessionOn(t, rootNetwork, mode, extra, out)
+}
+
+// startSessionOn is startSession on the tunnel's network n.
+func startSessionOn(t *testing.T, n vpn.Network, mode string, extra []string, out *os.File) (*session.Session, *vpntest.Tunnel, *peer) {
+	t.Helper()
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
-	tun := vpntest.NewTunnel(rootNetwork)
+	tun := vpntest.NewTunnel(n)
 	p := newPeer()
 	tun.OnWrite(p.answer)
 	s, err := session.Start(context.Background(), session.Options{
@@ -528,6 +582,41 @@ func TestARunOnMacOSAsRoot(t *testing.T) {
 		}
 	})
 
+	// A name that the application gives tube-socks is looked up at the tunnel's DNS server,
+	// through the tunnel, and the connection to its address goes through the tunnel too
+	// (§19.9). Nobody outside the slot's group reaches tube-socks' port.
+	t.Run("names through tube-socks", func(t *testing.T) {
+		defer waitFree(t, p)
+		portFile := filepath.Join(t.TempDir(), "port")
+		out, read := outFile(t)
+		n := rootNetwork
+		n.DNSServers = []netip.Addr{peerDNS.Addr()}
+		s, _, peer := startSessionOn(t, n, "names", []string{rootFileVar + "=" + portFile}, out)
+		waitFor(t, 15*time.Second, "the application's reply from tube-socks", func() bool { return strings.Contains(read(), "socks: ") })
+		if got := read(); !strings.Contains(got, "socks: 0\n") {
+			t.Errorf("the application wrote:\n%s", got)
+		}
+		peer.mu.Lock()
+		names, syns, foreign := slices.Clone(peer.names), peer.syns, slices.Clone(peer.foreign)
+		peer.mu.Unlock()
+		if !slices.Contains(names, peerName) || syns != 1 || len(foreign) > 0 {
+			t.Errorf("the peer was asked %q, saw %d SYNs, and packets from %v", names, syns, foreign)
+		}
+		port, err := os.ReadFile(portFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// The test is root, outside the group: pf drops what it sends to the port.
+		if c, err := net.DialTimeout("tcp4", "127.0.0.1:"+string(port), time.Second); err == nil {
+			_ = c.Close()
+			t.Error("a process outside the slot's group reached tube-socks")
+		}
+		s.Signal(syscall.SIGTERM)
+		if status, err := s.Wait(); err != nil || status != 128+int(syscall.SIGTERM) {
+			t.Errorf("Wait: %d, %v; the application wrote:\n%s", status, err, read())
+		}
+	})
+
 	// Before configure the group has no network at all, and the launcher's probe is not seen:
 	// the application is never started.
 	t.Run("nothing before configure", func(t *testing.T) {
@@ -560,7 +649,8 @@ func TestARunOnMacOSAsRoot(t *testing.T) {
 		readPID(t, pidFile)
 		time.Sleep(2 * time.Second)
 		lb.heardNothing(t)
-		meta := errtest.Route(t, sb.Run(ctx), "Sandbox.Run.MacProbeNotSeen")
+		// tube-socks' launcher comes first (§19.9), and its probe is not seen either.
+		meta := errtest.Route(t, sb.Run(ctx), "Sandbox.Run->Sandbox.startSocks->Sandbox.launch.MacProbeNotSeen")
 		if meta["reason"] != "no probe within 3s" {
 			t.Errorf("metadata %v", meta)
 		}
@@ -738,7 +828,7 @@ func TestARunOnMacOSAsRoot(t *testing.T) {
 				waitFree(t, p)
 				continue
 			}
-			meta := errtest.Route(t, err, "Sandbox.Run.MacProbeNotSeen")
+			meta := errtest.Route(t, err, "Sandbox.launch.MacProbeNotSeen")
 			t.Logf("the probe was not seen: %v", meta)
 			if _, err := os.Stat(mark); err == nil {
 				t.Error("the application ran")

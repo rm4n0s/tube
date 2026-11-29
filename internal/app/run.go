@@ -128,9 +128,9 @@ func (a *App) Start(ctx context.Context) error {
 	go a.join(r)
 	a.log.Info("run started", "profile", p.ID, "name", p.Name, "application", r.appName, "terminal", true)
 	s, err := session.Start(ctx, session.Options{
-		Tunnel: tun, Dirs: a.dirs, Path: path, Argv: tk.argv, Notes: notes(tk.note), ProfileName: p.Name, DNS: p.DNS,
+		Tunnel: tun, Dirs: a.dirs, Path: path, Argv: tk.argv, Notes: tk.notes(), ProfileName: p.Name, DNS: p.DNS,
 		Logger: a.log, Lines: eventWriter{a: a, r: r}, Clock: a.opts.Clock, ExtraEnv: []string{"TERM=dumb"},
-		Sandbox:  sandbox.Options{Stdin: slave, Stdout: slave, Stderr: slave, Terminal: true, Version: Version()},
+		Sandbox:  tk.sandboxOptions(sandbox.Options{Stdin: slave, Stdout: slave, Stderr: slave, Terminal: true}),
 		Redial:   a.redialer(p.ID, creds),
 		OnChange: r.notify,
 	})

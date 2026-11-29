@@ -3,6 +3,7 @@
 package sandbox
 
 import (
+	"bufio"
 	"context"
 	"crypto/rand"
 	"net"
@@ -10,6 +11,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -18,6 +21,7 @@ import (
 	"github.com/rm4n0s/tube/internal/core/clock"
 	"github.com/rm4n0s/tube/internal/core/helperwire"
 	"github.com/rm4n0s/tube/internal/core/sanitize"
+	"github.com/rm4n0s/tube/internal/core/socks"
 	"github.com/rm4n0s/tube/internal/core/vpn"
 	"golang.org/x/sys/unix"
 )
@@ -245,12 +249,35 @@ type Sandbox struct {
 	launcher string
 	token    []byte
 
-	// cmd is the launcher, and then the application, once Run started it; exited is closed
-	// when it has been waited for.
+	// cmd is the application, once Run started it; exited is closed when it has been waited
+	// for.
 	cmd    *exec.Cmd
 	exited chan struct{}
 
+	// netMu guards the run's network, which Configure changes, and what Tube says to
+	// tube-socks (docs/SPEC.md §19.9): its socket pair ctl and the port it listens on.
+	netMu     sync.Mutex
+	network   vpn.Network
+	dns       []netip.Addr
+	socksPort uint16
+	ctl       net.Conn
+	socks     *process
+
 	closeOnce sync.Once
+}
+
+// process is a program of the run that a launcher started: tube-socks, or the application.
+// exited is closed when it has been waited for.
+type process struct {
+	cmd    *exec.Cmd
+	exited chan struct{}
+}
+
+// kill kills the process and waits for it.
+func (p *process) kill() {
+	// The wait says when it ended; a kill of a process that just ended fails.
+	_ = p.cmd.Process.Kill()
+	<-p.exited
 }
 
 // Start opens a slot of the helper and takes its device. The slot's group has no network until
@@ -303,29 +330,69 @@ func (s *Sandbox) open(ctx context.Context) error {
 }
 
 // Configure gives the slot the tunnel's addresses and MTU (§19.5): the helper sets them on the
-// device and makes the rules that send the group's TCP and UDP into it. The DNS servers are
-// tube-socks' (§19.9); there are no warnings.
-func (s *Sandbox) Configure(ctx context.Context, n vpn.Network, _ []netip.Addr) (warnings []string, err error) {
-	return s.configure(ctx, n.Addrs, n.MTU)
-}
-
-// configure sends the network as the helper gets it, and gives the device its addresses.
-func (s *Sandbox) configure(ctx context.Context, addrs []netip.Prefix, mtu int) ([]string, error) {
-	nw := helperwire.Network{Addrs: addrs, MTU: mtu}
-	m, _, err := s.link.exchange(ctx, helperwire.Message{Type: helperwire.TypeConfigure, Network: &nw}, helperwire.TypeConfigured)
-	if err != nil {
+// device and makes the rules that send the group's TCP and UDP into it. The DNS servers (the
+// profile's, else the VPN's) are tube-socks', which gets them too once it runs (§19.9); there
+// are no warnings.
+func (s *Sandbox) Configure(ctx context.Context, n vpn.Network, dns []netip.Addr) (warnings []string, err error) {
+	s.netMu.Lock()
+	defer s.netMu.Unlock()
+	s.network, s.dns = n, dns
+	if err := s.configure(ctx); err != nil {
 		return nil, err
 	}
-	if m.Type == helperwire.TypeFailed {
-		return nil, errors.New(TagConfigureFailed, "the helper cannot set the network of the run", helperMeta(m)...)
+	if s.ctl != nil {
+		return nil, s.tellSocks(networkMessage(n, dns))
 	}
-	s.utun.setAddrs(addrs)
 	return nil, nil
 }
 
-// Run starts the application through the slot's launcher (§19.8), and returns when the launcher
-// has exec'd it: after its probe came through the device. It must run while the device is read
-// (the pump), after Configure.
+// configure sends the network as the helper gets it, with tube-socks' port once it listens,
+// and gives the device its addresses. netMu is held.
+func (s *Sandbox) configure(ctx context.Context) error {
+	addrs := s.network.Addrs
+	nw := helperwire.Network{Addrs: addrs, MTU: s.network.MTU}
+	m, _, err := s.link.exchange(ctx, helperwire.Message{Type: helperwire.TypeConfigure, Network: &nw, SocksPort: s.socksPort}, helperwire.TypeConfigured)
+	if err != nil {
+		return err
+	}
+	if m.Type == helperwire.TypeFailed {
+		return errors.New(TagConfigureFailed, "the helper cannot set the network of the run", helperMeta(m)...)
+	}
+	s.utun.setAddrs(addrs)
+	return nil
+}
+
+// dnsPort is the port of a DNS server.
+const dnsPort = 53
+
+// networkMessage is what tube-socks gets of the network: the DNS servers of docs/SPEC.md §8.4
+// (the profile's, else the VPN's), the search domains, and whether the tunnel has IPv6.
+func networkMessage(n vpn.Network, dns []netip.Addr) socks.Message {
+	if len(dns) == 0 {
+		dns = n.DNSServers
+	}
+	m := socks.Message{Type: socks.TypeNetwork, Search: n.SearchDomains}
+	for _, a := range dns {
+		m.DNS = append(m.DNS, netip.AddrPortFrom(a, dnsPort))
+	}
+	for _, p := range n.Addrs {
+		if p.Addr().Is6() && !p.Addr().Is4In6() {
+			m.IPv6 = true
+		}
+	}
+	return m
+}
+
+// tellSocks writes a message to tube-socks. netMu is held.
+func (s *Sandbox) tellSocks(m socks.Message) error {
+	// A failed deadline shows as a failed write.
+	_ = s.ctl.SetWriteDeadline(time.Now().Add(s.opts.StepTimeout))
+	return socks.WriteMessage(s.ctl, m)
+}
+
+// Run starts tube-socks and then the application, each through the slot's launcher (§19.8,
+// §19.9), and returns when the launcher has exec'd the application: after its probe came
+// through the device. It must run while the device is read (the pump), after Configure.
 func (s *Sandbox) Run(ctx context.Context) error {
 	shown := sanitize.Display(s.opts.Path, maxNameInError)
 	st, err := os.Stat(s.opts.Path)
@@ -335,37 +402,214 @@ func (s *Sandbox) Run(ctx context.Context) error {
 	if st.IsDir() || unix.Access(s.opts.Path, unix.X_OK) != nil {
 		return errors.New(TagAppNotExecutable, "the application cannot be executed", "path", shown)
 	}
+	if err := s.startSocks(ctx); err != nil {
+		return err
+	}
+	// The token of the slot let tube-socks' launcher in; the application's needs a new one.
+	token, err := s.newToken(ctx)
+	if err != nil {
+		return err
+	}
+	if s.opts.OwnProfile != "" {
+		if err := writeUserJS(s.opts.OwnProfile, s.socksPort); err != nil {
+			return err
+		}
+	}
+	p, err := s.launch(ctx, s.launcherCommand(), token, "the application")
+	if err != nil {
+		return err
+	}
+	s.cmd, s.exited = p.cmd, p.exited
+	return nil
+}
+
+// startSocks starts tube-socks (§19.9) and waits for its port, sends configure again with the
+// port, so that the rules let the group reach it, gives it the network and lets it take
+// connections.
+func (s *Sandbox) startSocks(ctx context.Context) error {
+	cmd, ctl, err := s.socksCommand()
+	if err != nil {
+		return errors.NewErr(TagMacSocksStartFailed, err)
+	}
+	theirs := cmd.ExtraFiles[0]
+	p, err := s.launch(ctx, cmd, s.token, socks.Argv0)
+	// tube-socks has its copy, or never will.
+	_ = theirs.Close()
+	if err != nil {
+		_ = ctl.Close()
+		return err
+	}
+	s.netMu.Lock()
+	defer s.netMu.Unlock()
+	s.socks, s.ctl = p, ctl
+	port, reason := s.socksPortOf(bufio.NewReader(ctl))
+	if reason != "" {
+		return errors.New(TagMacSocksNotReady, "tube-socks, the proxy of the run's names, did not start", "reason", reason)
+	}
+	s.socksPort = port
+	if err := s.configure(ctx); err != nil {
+		return err
+	}
+	if err := s.tellSocks(networkMessage(s.network, s.dns)); err != nil {
+		return err
+	}
+	return s.tellSocks(socks.Message{Type: socks.TypeAccept})
+}
+
+// socksCommand is the command that starts tube-socks through the slot's launcher: tube again
+// with socks.Argv0 as argv[0], its end of the socket pair as its descriptor socks.ControlFD
+// (launch puts the pipe of descriptor 3 in front), in a process group of its own, with no
+// standard streams. It gets the application's environment, of which it reads nothing. The
+// other end of the pair is Tube's.
+func (s *Sandbox) socksCommand() (*exec.Cmd, net.Conn, error) {
+	exe := s.opts.Exe
+	if exe == "" {
+		var err error
+		if exe, err = os.Executable(); err != nil {
+			return nil, nil, err
+		}
+	}
+	// No descriptor of the pair may reach another program that starts meanwhile.
+	syscall.ForkLock.RLock()
+	fds, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM, 0)
+	if err == nil {
+		unix.CloseOnExec(fds[0])
+		unix.CloseOnExec(fds[1])
+	}
+	syscall.ForkLock.RUnlock()
+	if err != nil {
+		return nil, nil, err
+	}
+	ours := os.NewFile(uintptr(fds[0]), "tube-socks-control")
+	ctl, err := net.FileConn(ours)
+	// FileConn has its own descriptor.
+	_ = ours.Close()
+	theirs := os.NewFile(uintptr(fds[1]), "tube-socks-control")
+	if err != nil {
+		_ = theirs.Close()
+		return nil, nil, err
+	}
+	cmd := exec.Command(s.launcher)
+	cmd.Args = []string{s.launcher, exe, socks.Argv0}
+	cmd.Env = s.opts.Env
+	if cmd.Env == nil {
+		cmd.Env = os.Environ()
+	}
+	cmd.Dir = "/"
+	cmd.ExtraFiles = []*os.File{theirs}
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	return cmd, ctl, nil
+}
+
+// socksPortOf reads tube-socks' first message: the port, or why there is none.
+func (s *Sandbox) socksPortOf(r *bufio.Reader) (uint16, string) {
+	// A failed deadline shows as a read that does not end; the helper's step timeout is the
+	// same, and tube-socks' end ends the read.
+	_ = s.ctl.SetReadDeadline(time.Now().Add(s.opts.StepTimeout))
+	defer func() { _ = s.ctl.SetReadDeadline(time.Time{}) }()
+	m, err := socks.ReadMessage(r)
+	switch {
+	case err != nil:
+		return 0, "it said nothing: " + err.Error()
+	case m.Type == socks.TypeFailed:
+		return 0, "it cannot listen on 127.0.0.1: " + sanitize.Display(m.Text, maxHelperText)
+	case m.Type != socks.TypePort || m.Port == 0:
+		return 0, "it said " + m.Type + " without a port"
+	}
+	return m.Port, ""
+}
+
+// newToken asks the helper for a new token of the slot, which lets one more launcher in.
+func (s *Sandbox) newToken(ctx context.Context) ([]byte, error) {
+	m, _, err := s.link.exchange(ctx, helperwire.Message{Type: helperwire.TypeToken}, helperwire.TypeToken)
+	if err != nil {
+		return nil, err
+	}
+	if m.Type != helperwire.TypeToken || len(m.Token) != helperwire.TokenSize {
+		return nil, errors.New(TagMacTokenFailed, "the helper gave no token for the application", helperMeta(m)...)
+	}
+	return m.Token, nil
+}
+
+// writeUserJS writes the user.js of Tube's own profile of Firefox or Thunderbird (§19.9), in
+// place of the one before, through a temporary file of the folder.
+func writeUserJS(dir string, port uint16) error {
+	path := filepath.Join(dir, socks.UserJSName)
+	if err := replaceFile(dir, path, []byte(socks.UserJS(port))); err != nil {
+		return errors.NewErr(TagMacUserJSFailed, err).SetMetadata("path", sanitize.Display(path, maxNameInError))
+	}
+	return nil
+}
+
+// replaceFile writes data into a new file of dir, readable only by the user, and renames it to
+// path.
+func replaceFile(dir, path string, data []byte) error {
+	f, err := os.CreateTemp(dir, ".user.js-*")
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(data)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Rename(f.Name(), path)
+	}
+	if err != nil {
+		// What was left of the temporary file is of no use.
+		_ = os.Remove(f.Name())
+	}
+	return err
+}
+
+// withProxy is the environment env with ALL_PROXY and all_proxy for tube-socks (§19.9), in
+// place of any that it had.
+func withProxy(env []string, port uint16) []string {
+	proxy := "socks5h://127.0.0.1:" + strconv.Itoa(int(port))
+	out := make([]string, 0, len(env)+2)
+	for _, e := range env {
+		if !strings.HasPrefix(e, "ALL_PROXY=") && !strings.HasPrefix(e, "all_proxy=") {
+			out = append(out, e)
+		}
+	}
+	return append(out, "ALL_PROXY="+proxy, "all_proxy="+proxy)
+}
+
+// launch starts cmd, a launcher whose program is what, and returns when the launcher has
+// exec'd it: after its probe came through the device (§19.8). The pipe from Tube is the
+// launcher's descriptor 3, in front of cmd's other ExtraFiles.
+func (s *Sandbox) launch(ctx context.Context, cmd *exec.Cmd, token []byte, what string) (*process, error) {
 	var nonce [NonceSize]byte
 	// crypto/rand's Read never fails, and always fills the buffer.
 	_, _ = rand.Read(nonce[:])
 	r, w, err := os.Pipe()
 	if err != nil {
-		return errors.NewErr(TagMacLauncherPipeFailed, err)
+		return nil, errors.NewErr(TagMacLauncherPipeFailed, err)
 	}
 	// The pipe's ends are closed when they are no longer needed: the launcher has its copy of
 	// the reader, and the writer ends with "go" or with the launcher.
 	defer func() { _ = w.Close() }()
-	cmd := s.launcherCommand(r)
+	cmd.ExtraFiles = append([]*os.File{r}, cmd.ExtraFiles...)
 	seen := s.utun.expect(nonce)
 	defer s.utun.stopExpecting()
 	err = cmd.Start()
 	_ = r.Close()
 	if err != nil {
-		return errors.NewErr(TagRunFailed, err).SetMetadata("launcher", s.launcher)
+		return nil, errors.NewErr(TagMacLaunchFailed, err).SetMetadata("launcher", s.launcher, "program", what)
 	}
-	s.cmd, s.exited = cmd, make(chan struct{})
+	p := &process{cmd: cmd, exited: make(chan struct{})}
 	go func() {
 		// How it ended is in cmd.ProcessState, which Wait reads.
 		_ = cmd.Wait()
-		close(s.exited)
+		close(p.exited)
 	}()
 	header := make([]byte, 0, headerLen)
 	header = append(header, byte(s.slot))
-	header = append(header, s.token...)
+	header = append(header, token...)
 	header = append(header, nonce[:]...)
 	if _, err := w.Write(header); err != nil {
-		s.kill()
-		return errors.NewErr(TagMacLauncherTellFailed, err)
+		p.kill()
+		return nil, errors.NewErr(TagMacLauncherTellFailed, err).SetMetadata("program", what)
 	}
 	timer := time.NewTimer(probeTimeout)
 	defer timer.Stop()
@@ -373,28 +617,28 @@ func (s *Sandbox) Run(ctx context.Context) error {
 	select {
 	case <-seen:
 		if _, err := w.Write([]byte{goByte}); err != nil {
-			s.kill()
-			return errors.NewErr(TagMacLauncherGoFailed, err)
+			p.kill()
+			return nil, errors.NewErr(TagMacLauncherGoFailed, err).SetMetadata("program", what)
 		}
-		return nil
-	case <-s.exited:
+		return p, nil
+	case <-p.exited:
 		st := exitStatusOf(cmd.ProcessState)
 		if !s.killedByHelper(st) {
-			return errors.New(TagMacLauncherEnded, "the launcher of the application ended before it started the application", "status", st.Status())
+			return nil, errors.New(TagMacLauncherEnded, "the launcher of "+what+" ended before it started it", "status", st.Status(), "program", what)
 		}
 		// The helper's watchdog found the rules gone and killed the launcher (§19.10).
 		reason = s.link.reason
 	case <-s.link.broken:
-		s.kill()
+		p.kill()
 		reason = s.link.reason
 	case <-timer.C:
-		s.kill()
+		p.kill()
 	case <-ctx.Done():
-		s.kill()
-		return errors.NewErr(TagMacRunCancelled, ctx.Err())
+		p.kill()
+		return nil, errors.NewErr(TagMacRunCancelled, ctx.Err()).SetMetadata("program", what)
 	}
-	return errors.New(TagMacProbeNotSeen, "the application was not started: the rules of pf that send it into the VPN are not working (another pf.conf without Tube's anchor?)",
-		"reason", reason, "slot", s.slot)
+	return nil, errors.New(TagMacProbeNotSeen, what+" was not started: the rules of pf that send it into the VPN are not working (another pf.conf without Tube's anchor?)",
+		"reason", reason, "slot", s.slot, "program", what)
 }
 
 // killedByHelper says whether a process of the run that ended with st was killed by the helper
@@ -415,14 +659,15 @@ func (s *Sandbox) killedByHelper(st ExitStatus) bool {
 }
 
 // launcherCommand is the command that starts the launcher with the application's path and argv
-// as its arguments, and the reader of the pipe as its descriptor 3.
-func (s *Sandbox) launcherCommand(r *os.File) *exec.Cmd {
+// as its arguments, and ALL_PROXY for tube-socks in its environment (§19.9).
+func (s *Sandbox) launcherCommand() *exec.Cmd {
 	cmd := exec.Command(s.launcher)
 	cmd.Args = append([]string{s.launcher, s.opts.Path}, s.opts.Argv...)
-	cmd.Env = s.opts.Env
-	if cmd.Env == nil {
-		cmd.Env = os.Environ()
+	env := s.opts.Env
+	if env == nil {
+		env = os.Environ()
 	}
+	cmd.Env = withProxy(env, s.socksPort)
 	cmd.Dir = s.opts.Dir
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	if s.opts.Stdin != nil {
@@ -434,7 +679,6 @@ func (s *Sandbox) launcherCommand(r *os.File) *exec.Cmd {
 	if s.opts.Stderr != nil {
 		cmd.Stderr = s.opts.Stderr
 	}
-	cmd.ExtraFiles = []*os.File{r}
 	if s.opts.Terminal {
 		// The leader of a new session, whose controlling terminal is its standard input.
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 0}
@@ -442,11 +686,9 @@ func (s *Sandbox) launcherCommand(r *os.File) *exec.Cmd {
 	return cmd
 }
 
-// kill kills the launcher and waits for it.
+// kill kills the application and waits for it.
 func (s *Sandbox) kill() {
-	// The wait says when it ended; a kill of a process that just ended fails.
-	_ = s.cmd.Process.Kill()
-	<-s.exited
+	(&process{cmd: s.cmd, exited: s.exited}).kill()
 }
 
 // exitStatusOf is how a process ended.
@@ -496,9 +738,10 @@ func (s *Sandbox) Wait() (ExitStatus, error) {
 // Device is the utun device: one IP packet for each Read and each Write.
 func (s *Sandbox) Device() *Utun { return s.utun }
 
-// Close ends the run: it ends the application (SIGTERM, and SIGKILL after the kill delay),
-// closes the connection to the helper, which then drops the group's packets and stops what is
-// left of it (§19.10), and closes the device. A second call does nothing.
+// Close ends the run: it ends the application (SIGTERM, and SIGKILL after the kill delay) and
+// tube-socks (the end of its socket pair, and SIGKILL after the kill delay), closes the
+// connection to the helper, which then drops the group's packets and stops what is left of it
+// (§19.10), and closes the device. A second call does nothing.
 func (s *Sandbox) Close() error {
 	s.closeOnce.Do(func() {
 		if s.cmd != nil {
@@ -516,9 +759,40 @@ func (s *Sandbox) Close() error {
 				timer.Stop()
 			}
 		}
+		s.stopSocks()
 		s.link.close()
 		// Its descriptor is the only thing left to give back; nobody reads it any more.
 		_ = s.utun.close()
 	})
 	return nil
+}
+
+// stopSocks ends tube-socks: it ends when its socket pair closes, else it is killed after the
+// kill delay.
+func (s *Sandbox) stopSocks() {
+	s.netMu.Lock()
+	defer s.netMu.Unlock()
+	if s.ctl != nil {
+		// Nothing more is said to tube-socks.
+		_ = s.ctl.Close()
+	}
+	if s.socks == nil {
+		return
+	}
+	timer := time.NewTimer(s.opts.KillDelay)
+	defer timer.Stop()
+	select {
+	case <-s.socks.exited:
+	case <-timer.C:
+		s.socks.kill()
+	}
+}
+
+// NamesNote is the line of docs/SPEC.md §19.9 about the names of programs that do not use the
+// proxy, or "" for Firefox and Thunderbird on Tube's own profile, which use it.
+func NamesNote(ownProfile bool) string {
+	if ownProfile {
+		return ""
+	}
+	return "on macOS the names of programs that do not use the proxy are looked up outside the VPN (§19.9)"
 }

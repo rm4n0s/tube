@@ -57,8 +57,8 @@ type Options struct {
 	// ExtraEnv are more variables for the application ("NAME=value"); one replaces a
 	// variable of the same name.
 	ExtraEnv []string
-	// Sandbox gives Exe, StepTimeout, KillDelay, Stdin, Stdout, Stderr, Terminal and Dir; its
-	// other fields are not read.
+	// Sandbox gives Version, Exe, StepTimeout, KillDelay, Stdin, Stdout, Stderr, Terminal, Dir
+	// and OwnProfile; its other fields are not read.
 	Sandbox sandbox.Options
 	// Redial connects the same profile again after the tunnel failed (docs/SPEC.md §10, D14);
 	// nil does not connect again.
@@ -158,6 +158,7 @@ func (s *Session) start(ctx context.Context) error {
 		Dir: s.opts.Sandbox.Dir, Exe: s.opts.Sandbox.Exe, Terminal: s.opts.Sandbox.Terminal,
 		StepTimeout: s.opts.Sandbox.StepTimeout, KillDelay: s.opts.Sandbox.KillDelay,
 		Stdin: s.opts.Sandbox.Stdin, Stdout: s.opts.Sandbox.Stdout, Stderr: s.opts.Sandbox.Stderr,
+		OwnProfile: s.opts.Sandbox.OwnProfile,
 	}
 	if s.sb, err = sandbox.Start(ctx, so); err != nil {
 		return err

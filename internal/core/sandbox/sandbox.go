@@ -58,6 +58,11 @@ const (
 	TagMacRunCancelled       = "MacRunCancelled"
 	TagMacSignalFailed       = "MacSignalFailed"
 	TagMacNoICMP             = "MacNoICMP"
+	TagMacLaunchFailed       = "MacLaunchFailed"
+	TagMacSocksStartFailed   = "MacSocksStartFailed"
+	TagMacSocksNotReady      = "MacSocksNotReady"
+	TagMacTokenFailed        = "MacTokenFailed"
+	TagMacUserJSFailed       = "MacUserJSFailed"
 )
 
 // Options say how the namespace is started.
@@ -90,6 +95,10 @@ type Options struct {
 	// over the machine's); "" when there is none, which works only on a machine whose
 	// resolv.conf leads into a folder that the keeper covers (docs/SPEC.md §8.4).
 	TempDir string
+	// OwnProfile is the folder of the profile that Tube keeps for Firefox or Thunderbird
+	// (docs/SPEC.md §8.7) when the application runs on it, else "". On macOS its user.js is
+	// written at each start (§19.9); Linux does not use it.
+	OwnProfile string
 }
 
 // Sandbox is a running application and its device. It is declared, with its methods

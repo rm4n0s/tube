@@ -40,6 +40,7 @@ const (
 func main() {
 	// A launcher looks at nothing before it is one (docs/SPEC.md §19.8).
 	runLauncher()
+	runSocks()
 	runKeeper()
 	runHelper()
 	os.Exit(run(context.Background(), os.Args[1:], os.LookupEnv, os.Stdin, os.Stdout, os.Stderr))

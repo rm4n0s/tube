@@ -19,7 +19,9 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -30,6 +32,7 @@ import (
 	"github.com/rm4n0s/tube/internal/core/clock"
 	"github.com/rm4n0s/tube/internal/core/errtest"
 	"github.com/rm4n0s/tube/internal/core/helperwire"
+	"github.com/rm4n0s/tube/internal/core/socks"
 	"github.com/rm4n0s/tube/internal/core/vpn"
 	"golang.org/x/sys/unix"
 )
@@ -49,6 +52,10 @@ func TestMain(m *testing.M) {
 		err := launch(fakeLaunch{realLaunch: realLaunch{start: os.NewFile(launcherFD, "tube-start"), socket: sock}, probePath: os.Getenv(fakeProbeVar)}, os.Args)
 		fmt.Fprintln(os.Stderr, "fake launcher:", err)
 		os.Exit(launcherStatus(err))
+	}
+	// A fake launcher starts tube-socks as the real one does: the test binary, with its argv[0].
+	if len(os.Args) > 0 && os.Args[0] == socks.Argv0 {
+		os.Exit(socks.Main())
 	}
 	if mode := os.Getenv(appVar); mode != "" {
 		os.Exit(testApp(mode))
@@ -87,6 +94,9 @@ type appReport struct {
 	Cwd        string   `json:"cwd"`
 	FD3        bool     `json:"fd3"`
 	IsLauncher bool     `json:"is_launcher"`
+	// Proxy is ALL_PROXY, and Lower all_proxy.
+	Proxy string `json:"proxy"`
+	Lower string `json:"lower"`
 }
 
 // testApp is the test binary as the application.
@@ -108,7 +118,8 @@ func testApp(mode string) int {
 	case "report":
 		cwd, _ := os.Getwd()
 		_, err := unix.FcntlInt(launcherFD, unix.F_GETFD, 0)
-		r := appReport{Args: os.Args, Cwd: cwd, FD3: err == nil, IsLauncher: os.Getenv(fakeLauncherVar) != ""}
+		r := appReport{Args: os.Args, Cwd: cwd, FD3: err == nil, IsLauncher: os.Getenv(fakeLauncherVar) != "",
+			Proxy: os.Getenv("ALL_PROXY"), Lower: os.Getenv("all_proxy")}
 		if json.NewEncoder(os.Stdout).Encode(r) != nil {
 			return 1
 		}
@@ -145,14 +156,22 @@ type fakeHelper struct {
 	// sends broken, "kill" kills the launcher first, as the watchdog does (§19.10), and
 	// "kill only" kills it and says nothing, as someone else would.
 	rulesGone string
+	// appOnly makes refuseAdmit, dropProbe and rulesGone apply to the application's launcher
+	// only, which comes after tube-socks' (§19.9).
+	appOnly bool
+	// noToken refuses the token of the application's launcher.
+	noToken bool
 
-	mu       sync.Mutex
-	tube     *net.UnixConn
-	kernel   *os.File
-	token    []byte
-	networks []helperwire.Network
-	admitted int
-	closed   chan struct{}
+	mu     sync.Mutex
+	tube   *net.UnixConn
+	kernel *os.File
+	// tokens are the tokens that let a launcher in, once each.
+	tokens     map[string]bool
+	networks   []helperwire.Network
+	socksPorts []uint16
+	admitted   int
+	probesSeen int
+	closed     chan struct{}
 }
 
 // newFakeHelper starts a fake helper and makes it the one that Tube connects to.
@@ -166,7 +185,7 @@ func newFakeHelper(t *testing.T, set func(*fakeHelper)) *fakeHelper {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := &fakeHelper{t: t, exe: exe, dir: dir, version: "test", launcher: exe, closed: make(chan struct{})}
+	h := &fakeHelper{t: t, exe: exe, dir: dir, version: "test", launcher: exe, tokens: map[string]bool{}, closed: make(chan struct{})}
 	if set != nil {
 		set(h)
 	}
@@ -294,24 +313,36 @@ func (h *fakeHelper) answer(c *net.UnixConn, m helperwire.Message) (helperwire.M
 			return helperwire.Message{Type: helperwire.TypeFailed}, -1
 		}
 		h.kernel = os.NewFile(uintptr(fds[1]), "kernel")
-		h.token = bytes.Repeat([]byte{7}, helperwire.TokenSize)
+		token := bytes.Repeat([]byte{7}, helperwire.TokenSize)
+		h.tokens[string(token)] = true
 		slot := 1
 		if h.badSlot {
 			slot = 0
 		}
-		return helperwire.Message{Type: helperwire.TypeOpened, Slot: slot, GID: 470, Launcher: h.launcher, Device: "utun9", Token: h.token}, fds[0]
+		return helperwire.Message{Type: helperwire.TypeOpened, Slot: slot, GID: 470, Launcher: h.launcher, Device: "utun9", Token: token}, fds[0]
+	case helperwire.TypeToken:
+		if h.noToken {
+			return helperwire.Message{Type: helperwire.TypeFailed, Tag: "HelperNoToken", Text: "no token"}, -1
+		}
+		token := bytes.Repeat([]byte{byte(8 + len(h.tokens))}, helperwire.TokenSize)
+		h.tokens[string(token)] = true
+		return helperwire.Message{Type: helperwire.TypeToken, Token: token}, -1
 	case helperwire.TypeConfigure:
 		if h.failConfig {
 			return helperwire.Message{Type: helperwire.TypeFailed, Tag: "HelperNetworkBadMTU", Text: "bad"}, -1
 		}
 		h.networks = append(h.networks, *m.Network)
+		h.socksPorts = append(h.socksPorts, m.SocksPort)
 		return helperwire.Message{Type: helperwire.TypeConfigured}, -1
 	case helperwire.TypeAdmit:
-		if h.refuseAdmit || m.Slot != 1 || !bytes.Equal(m.Token, h.token) {
+		// The first launcher is tube-socks', the second the application's.
+		failing := !h.appOnly || h.admitted >= 1
+		if (h.refuseAdmit && failing) || m.Slot != 1 || !h.tokens[string(m.Token)] {
 			return helperwire.Message{Type: helperwire.TypeFailed, Tag: "HelperAdmitRefused", Text: "the launcher is not let into the slot"}, -1
 		}
+		delete(h.tokens, string(m.Token))
 		h.admitted++
-		if h.rulesGone != "" {
+		if h.rulesGone != "" && failing {
 			h.watchdog(c)
 		}
 		return helperwire.Message{Type: helperwire.TypeAdmitted}, -1
@@ -328,7 +359,11 @@ func (h *fakeHelper) probes(c *net.UnixConn) {
 		if err != nil {
 			return
 		}
-		if h.dropProbe || n != NonceSize {
+		h.mu.Lock()
+		drop := h.dropProbe && (!h.appOnly || h.probesSeen >= 1)
+		h.probesSeen++
+		h.mu.Unlock()
+		if drop || n != NonceSize {
 			continue
 		}
 		var nonce [NonceSize]byte
@@ -555,8 +590,10 @@ func TestConfigureOnMacOS(t *testing.T) {
 	errtest.Route(t, err, "Sandbox.Configure->Sandbox.configure.SandboxConfigureFailed")
 }
 
-// TestRunOnMacOS: the launcher is admitted, its probe is seen and dropped, and the application
-// is exec'd in its place with its arguments, folder and streams, without the pipe.
+// TestRunOnMacOS: tube-socks' launcher and then the application's are admitted, each with a
+// token of its own, their probes are seen and dropped, and the application is exec'd in its
+// place with its arguments, folder and streams, without the pipe, and with ALL_PROXY for
+// tube-socks, whose port the helper's rules get (§19.9).
 func TestRunOnMacOS(t *testing.T) {
 	h := newFakeHelper(t, nil)
 	out, err := os.Create(filepath.Join(t.TempDir(), "out"))
@@ -565,9 +602,19 @@ func TestRunOnMacOS(t *testing.T) {
 	}
 	defer func() { _ = out.Close() }()
 	dir := t.TempDir()
-	s, packets := started(t, h, Options{Path: h.exe, Argv: []string{"report-app", "a b", "c"}, Env: h.env("report"), Dir: dir, Stdout: out})
+	// A proxy of the user's environment is replaced.
+	env := append(h.env("report"), "ALL_PROXY=http://proxy.example:3128", "all_proxy=http://proxy.example:3128")
+	s, packets := started(t, h, Options{Path: h.exe, Argv: []string{"report-app", "a b", "c"}, Env: env, Dir: dir, Stdout: out})
 	if err := s.Run(context.Background()); err != nil {
 		t.Fatalf("Run: %v", err)
+	}
+	port := s.socksPort
+	if port == 0 {
+		t.Fatal("no port of tube-socks")
+	}
+	// tube-socks takes connections, and refuses the machine's loopback.
+	if rep := socksConnect(t, port, netip.MustParseAddrPort("127.0.0.1:9")); rep != 2 {
+		t.Errorf("tube-socks answered %d to a connection to the loopback", rep)
 	}
 	st, err := s.Wait()
 	if err != nil || st.Status() != 0 {
@@ -585,17 +632,46 @@ func TestRunOnMacOS(t *testing.T) {
 	if !slices.Equal(r.Args, []string{"report-app", "a b", "c"}) || (r.Cwd != dir && r.Cwd != realDir) || r.FD3 || r.IsLauncher {
 		t.Errorf("the application saw %+v", r)
 	}
-	h.mu.Lock()
-	admitted := h.admitted
-	h.mu.Unlock()
-	if admitted != 1 {
-		t.Errorf("admitted %d times", admitted)
+	proxy := "socks5h://127.0.0.1:" + strconv.Itoa(int(port))
+	if r.Proxy != proxy || r.Lower != proxy {
+		t.Errorf("the application's proxy is %q and %q, want %q", r.Proxy, r.Lower, proxy)
 	}
-	// The probe is dropped: nothing reaches the pump.
+	h.mu.Lock()
+	admitted, ports, left := h.admitted, slices.Clone(h.socksPorts), len(h.tokens)
+	h.mu.Unlock()
+	if admitted != 2 || left != 0 {
+		t.Errorf("admitted %d times, %d tokens left", admitted, left)
+	}
+	// configure before the run, and again with the port of tube-socks.
+	if !slices.Equal(ports, []uint16{0, port}) {
+		t.Errorf("the helper got the ports %v", ports)
+	}
+	// After a reconnect the rules keep the port.
+	if _, err := s.Configure(context.Background(), testNetwork, nil); err != nil {
+		t.Fatal(err)
+	}
+	h.mu.Lock()
+	ports = slices.Clone(h.socksPorts)
+	h.mu.Unlock()
+	if !slices.Equal(ports, []uint16{0, port, port}) {
+		t.Errorf("after a new Configure the helper got the ports %v", ports)
+	}
+	// Close ends tube-socks with the run.
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
 	select {
-	case p := <-packets:
-		t.Errorf("the pump got %x", p)
+	case <-s.socks.exited:
 	default:
+		t.Error("tube-socks still runs")
+	}
+	if c, err := net.Dial("tcp", "127.0.0.1:"+strconv.Itoa(int(port))); err == nil {
+		_ = c.Close()
+		t.Error("the port of tube-socks still listens")
+	}
+	// The probes are dropped: nothing reached the pump before the device closed.
+	for p := range packets {
+		t.Errorf("the pump got %x", p)
 	}
 }
 
@@ -628,16 +704,21 @@ func TestRunFailsOnMacOS(t *testing.T) {
 		ctx    time.Duration
 		route  string
 		reason string
+		// program is the launcher's program in the metadata, when it is checked.
+		program string
 	}{
 		{name: "not found", path: "/nonexistent/app", route: "Sandbox.Run.SandboxAppNotFound"},
 		{name: "not executable", path: plain, route: "Sandbox.Run.SandboxAppNotExecutable"},
-		{name: "no launcher", set: func(h *fakeHelper) { h.launcher = "/nonexistent/launch-1" }, route: "Sandbox.Run.SandboxRunFailed"},
-		{name: "not admitted", set: func(h *fakeHelper) { h.refuseAdmit = true }, route: "Sandbox.Run.MacLauncherEnded"},
-		{name: "no probe", set: func(h *fakeHelper) { h.dropProbe = true }, route: "Sandbox.Run.MacProbeNotSeen", reason: "no probe within 3s"},
-		{name: "rules gone before the probe", set: func(h *fakeHelper) { h.dropProbe, h.rulesGone = true, "broken" }, route: "Sandbox.Run.MacProbeNotSeen", reason: "the rules of the slot were changed"},
-		{name: "launcher killed for the rules", set: func(h *fakeHelper) { h.dropProbe, h.rulesGone = true, "kill" }, route: "Sandbox.Run.MacProbeNotSeen", reason: "the rules of the slot were changed"},
-		{name: "launcher killed by someone else", set: func(h *fakeHelper) { h.dropProbe, h.rulesGone = true, "kill only" }, route: "Sandbox.Run.MacLauncherEnded"},
-		{name: "cancelled", set: func(h *fakeHelper) { h.dropProbe = true }, ctx: 300 * time.Millisecond, route: "Sandbox.Run.MacRunCancelled"},
+		{name: "no launcher", set: func(h *fakeHelper) { h.launcher = "/nonexistent/launch-1" }, route: "Sandbox.Run->Sandbox.startSocks->Sandbox.launch.MacLaunchFailed", program: socks.Argv0},
+		{name: "tube-socks not admitted", set: func(h *fakeHelper) { h.refuseAdmit = true }, route: "Sandbox.Run->Sandbox.startSocks->Sandbox.launch.MacLauncherEnded", program: socks.Argv0},
+		{name: "no probe of tube-socks", set: func(h *fakeHelper) { h.dropProbe = true }, route: "Sandbox.Run->Sandbox.startSocks->Sandbox.launch.MacProbeNotSeen", reason: "no probe within 3s", program: socks.Argv0},
+		{name: "no token", set: func(h *fakeHelper) { h.noToken = true }, route: "Sandbox.Run->Sandbox.newToken.MacTokenFailed"},
+		{name: "not admitted", set: func(h *fakeHelper) { h.refuseAdmit, h.appOnly = true, true }, route: "Sandbox.Run->Sandbox.launch.MacLauncherEnded", program: "the application"},
+		{name: "no probe", set: func(h *fakeHelper) { h.dropProbe, h.appOnly = true, true }, route: "Sandbox.Run->Sandbox.launch.MacProbeNotSeen", reason: "no probe within 3s", program: "the application"},
+		{name: "rules gone before the probe", set: func(h *fakeHelper) { h.dropProbe, h.rulesGone, h.appOnly = true, "broken", true }, route: "Sandbox.Run->Sandbox.launch.MacProbeNotSeen", reason: "the rules of the slot were changed"},
+		{name: "launcher killed for the rules", set: func(h *fakeHelper) { h.dropProbe, h.rulesGone, h.appOnly = true, "kill", true }, route: "Sandbox.Run->Sandbox.launch.MacProbeNotSeen", reason: "the rules of the slot were changed"},
+		{name: "launcher killed by someone else", set: func(h *fakeHelper) { h.dropProbe, h.rulesGone, h.appOnly = true, "kill only", true }, route: "Sandbox.Run->Sandbox.launch.MacLauncherEnded"},
+		{name: "cancelled", set: func(h *fakeHelper) { h.dropProbe, h.appOnly = true, true }, ctx: 1500 * time.Millisecond, route: "Sandbox.Run->Sandbox.launch.MacRunCancelled"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -655,13 +736,128 @@ func TestRunFailsOnMacOS(t *testing.T) {
 				defer cancel()
 			}
 			meta := errtest.Route(t, s.Run(ctx), tt.route)
-			if tt.reason != "" && meta["reason"] != tt.reason {
+			if (tt.reason != "" && meta["reason"] != tt.reason) || (tt.program != "" && meta["program"] != tt.program) {
 				t.Errorf("metadata %v", meta)
 			}
 			if _, err := os.Stat(mark); err == nil {
 				t.Error("the application ran")
 			}
 		})
+	}
+}
+
+// socksConnect asks tube-socks on the port for a connection to to, and returns its reply.
+func socksConnect(t *testing.T, port uint16, to netip.AddrPort) byte {
+	t.Helper()
+	c, err := net.DialTimeout("tcp", "127.0.0.1:"+strconv.Itoa(int(port)), 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close() }()
+	_ = c.SetDeadline(time.Now().Add(10 * time.Second))
+	req := []byte{5, 1, 0, 5, 1, 0, 1}
+	a := to.Addr().As4()
+	req = append(append(req, a[:]...), byte(to.Port()>>8), byte(to.Port()))
+	if _, err := c.Write(req); err != nil {
+		t.Fatal(err)
+	}
+	var greet [2]byte
+	var reply [10]byte
+	if _, err := io.ReadFull(c, greet[:]); err != nil || greet != [2]byte{5, 0} {
+		t.Fatalf("the greeting: %v, %v", greet, err)
+	}
+	if _, err := io.ReadFull(c, reply[:]); err != nil {
+		t.Fatalf("the reply: %v", err)
+	}
+	return reply[1]
+}
+
+// TestRunSocksOnMacOS: the user.js of Tube's own profile, and what stops tube-socks.
+func TestRunSocksOnMacOS(t *testing.T) {
+	t.Run("user.js", func(t *testing.T) {
+		h := newFakeHelper(t, nil)
+		profile := t.TempDir()
+		js := filepath.Join(profile, socks.UserJSName)
+		if err := os.WriteFile(js, []byte("user_pref(\"network.proxy.type\", 0);\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		s, _ := started(t, h, Options{Path: h.exe, Argv: []string{"x"}, Env: h.env("exit7"), OwnProfile: profile})
+		if err := s.Run(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(js)
+		if err != nil || string(data) != socks.UserJS(s.socksPort) {
+			t.Errorf("user.js is %q, %v", data, err)
+		}
+		if st, err := os.Stat(js); err != nil || st.Mode().Perm() != 0o600 {
+			t.Errorf("user.js: %v, %v", st, err)
+		}
+		// Nothing else is left in the folder.
+		if entries, err := os.ReadDir(profile); err != nil || len(entries) != 1 {
+			t.Errorf("the folder has %v, %v", entries, err)
+		}
+	})
+	t.Run("user.js cannot be written", func(t *testing.T) {
+		h := newFakeHelper(t, nil)
+		mark := filepath.Join(t.TempDir(), "ran")
+		s, _ := started(t, h, Options{Path: "/usr/bin/touch", Argv: []string{"touch", mark}, Env: h.env(""), OwnProfile: filepath.Join(t.TempDir(), "none")})
+		errtest.Route(t, s.Run(context.Background()), "Sandbox.Run->writeUserJS.MacUserJSFailed")
+		if _, err := os.Stat(mark); err == nil {
+			t.Error("the application ran")
+		}
+	})
+	t.Run("tube-socks says nothing", func(t *testing.T) {
+		h := newFakeHelper(t, nil)
+		mark := filepath.Join(t.TempDir(), "ran")
+		// A program that is not tube-socks: it ends without a port.
+		s, _ := started(t, h, Options{Path: "/usr/bin/touch", Argv: []string{"touch", mark}, Env: h.env(""), Exe: "/usr/bin/true"})
+		meta := errtest.Route(t, s.Run(context.Background()), "Sandbox.Run->Sandbox.startSocks.MacSocksNotReady")
+		if r, _ := meta["reason"].(string); !strings.HasPrefix(r, "it said nothing") {
+			t.Errorf("metadata %v", meta)
+		}
+		if _, err := os.Stat(mark); err == nil {
+			t.Error("the application ran")
+		}
+	})
+}
+
+// TestNetworkMessage: tube-socks gets the profile's DNS servers, else the VPN's, on port 53,
+// the search domains, and IPv6 when the tunnel has it.
+func TestNetworkMessage(t *testing.T) {
+	v4 := netip.MustParsePrefix("10.8.0.2/24")
+	v6 := netip.MustParsePrefix("fd00::2/64")
+	vpnDNS := []netip.Addr{netip.MustParseAddr("10.8.0.1")}
+	own := []netip.Addr{netip.MustParseAddr("9.9.9.9"), netip.MustParseAddr("2620:fe::fe")}
+	tests := []struct {
+		name string
+		n    vpn.Network
+		dns  []netip.Addr
+		want socks.Message
+	}{
+		{"the VPN's", vpn.Network{Addrs: []netip.Prefix{v4}, DNSServers: vpnDNS, SearchDomains: []string{"corp.example"}},
+			nil, socks.Message{Type: socks.TypeNetwork, DNS: []netip.AddrPort{netip.MustParseAddrPort("10.8.0.1:53")}, Search: []string{"corp.example"}}},
+		{"the profile's, with IPv6", vpn.Network{Addrs: []netip.Prefix{v4, v6}, DNSServers: vpnDNS},
+			own, socks.Message{Type: socks.TypeNetwork, DNS: []netip.AddrPort{netip.MustParseAddrPort("9.9.9.9:53"), netip.MustParseAddrPort("[2620:fe::fe]:53")}, IPv6: true}},
+		{"none", vpn.Network{Addrs: []netip.Prefix{v4}}, nil, socks.Message{Type: socks.TypeNetwork}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := networkMessage(tt.n, tt.dns); !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("got %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
+
+// TestWithProxy: ALL_PROXY and all_proxy are tube-socks', in place of the user's.
+func TestWithProxy(t *testing.T) {
+	got := withProxy([]string{"HOME=/h", "ALL_PROXY=http://p:1", "all_proxy=http://p:1", "ALL_PROXYX=keep", "http_proxy=http://p:2"}, 40123)
+	want := []string{"HOME=/h", "ALL_PROXYX=keep", "http_proxy=http://p:2", "ALL_PROXY=socks5h://127.0.0.1:40123", "all_proxy=socks5h://127.0.0.1:40123"}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q", got)
+	}
+	if NamesNote(true) != "" || !strings.Contains(NamesNote(false), "§19.9") {
+		t.Errorf("NamesNote: %q, %q", NamesNote(true), NamesNote(false))
 	}
 }
 

@@ -6,12 +6,14 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/rm4n0s/tube/internal/core/errtest"
 	"github.com/rm4n0s/tube/internal/core/profiles/profilestest"
+	"github.com/rm4n0s/tube/internal/core/sandbox"
 	"github.com/rm4n0s/tube/internal/core/storage"
 )
 
@@ -196,10 +198,11 @@ func TestApplicationArgv(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			a, dirs := open(t, tt.argv...)
-			argv, note, err := a.applicationArgv(ctx)
+			sa, err := a.applicationArgv(ctx)
 			if err != nil {
 				t.Fatal(err)
 			}
+			argv, note := sa.argv, sa.note
 			dir := filepath.Join(dirs.State, tt.program+"-profile")
 			want := slices.Clone(tt.want)
 			for i, arg := range want {
@@ -214,7 +217,13 @@ func TestApplicationArgv(t *testing.T) {
 				t.Errorf("the note is %q", note)
 			}
 			if tt.program == "" {
+				if sa.ownProfile != "" {
+					t.Errorf("an own profile %q", sa.ownProfile)
+				}
 				return
+			}
+			if sa.ownProfile != dir {
+				t.Errorf("the own profile is %q, want %q", sa.ownProfile, dir)
 			}
 			// The folder is made, and only the user can look into it: it will hold cookies.
 			info, err := os.Stat(dir)
@@ -238,10 +247,10 @@ func TestApplicationArgv(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dirs.State, "firefox-profile"), nil, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		argv, _, err := a.applicationArgv(ctx)
+		sa, err := a.applicationArgv(ctx)
 		errtest.Route(t, err, "App.applicationArgv->EnsureDir.StorageNotADir")
-		if argv != nil {
-			t.Errorf("an argv came with the error: %q", argv)
+		if sa.argv != nil {
+			t.Errorf("an argv came with the error: %q", sa.argv)
 		}
 		// And the application is not started on the user's own profile: the start fails, and
 		// the tunnel is closed.
@@ -252,4 +261,32 @@ func TestApplicationArgv(t *testing.T) {
 			t.Error("the tunnel was not closed")
 		}
 	})
+}
+
+func TestStartArgsNotesAndSandbox(t *testing.T) {
+	tests := []struct {
+		name string
+		sa   startArgs
+		want []string
+	}{
+		{"another program", startArgs{argv: []string{"ping"}}, []string{sandbox.NamesNote(false)}},
+		{"Tube's own profile", startArgs{argv: []string{"firefox"}, note: "firefox runs on a profile of its own", ownProfile: "/state/firefox-profile"},
+			[]string{"firefox runs on a profile of its own", sandbox.NamesNote(true)}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// The line about the names is macOS's (§19.9): "" elsewhere, and then no line.
+			want := slices.DeleteFunc(slices.Clone(tt.want), func(s string) bool { return s == "" })
+			if got := tt.sa.notes(); !slices.Equal(got, want) {
+				t.Errorf("notes %q, want %q", got, want)
+			}
+			o := tt.sa.sandboxOptions(sandbox.Options{Terminal: true})
+			if o.Version != Version() || o.OwnProfile != tt.sa.ownProfile || !o.Terminal {
+				t.Errorf("sandbox options %+v", o)
+			}
+		})
+	}
+	if runtime.GOOS == "darwin" && (sandbox.NamesNote(false) == "" || sandbox.NamesNote(true) != "") {
+		t.Error("on macOS the line about the names is for programs off Tube's own profile")
+	}
 }

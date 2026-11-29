@@ -367,8 +367,9 @@ func (a *App) Run(ctx context.Context) (int, error) {
 		a.mu.Unlock()
 	}()
 	s, err := session.Start(ctx, session.Options{
-		Tunnel: tun, Dirs: a.dirs, Path: path, Argv: tk.argv, Notes: notes(tk.note), ProfileName: p.Name, DNS: p.DNS,
+		Tunnel: tun, Dirs: a.dirs, Path: path, Argv: tk.argv, Notes: tk.notes(), ProfileName: p.Name, DNS: p.DNS,
 		Logger: a.log, Lines: a.opts.Lines, Clock: a.opts.Clock, Redial: a.redialer(p.ID, creds),
+		Sandbox: tk.sandboxOptions(sandbox.Options{}),
 	})
 	if err != nil {
 		// session.Start closed the tunnel.
@@ -399,18 +400,8 @@ type taken struct {
 	p     profiles.Profile
 	creds *vpn.Credentials
 	path  string
-	// argv is what the application is started with, and note a line for the user about it,
-	// or "" (applicationArgv).
-	argv []string
-	note string
-}
-
-// notes are the lines of a session about how the application is started.
-func notes(note string) []string {
-	if note == "" {
-		return nil
-	}
-	return []string{note}
+	// startArgs is how the application is started (applicationArgv).
+	startArgs
 }
 
 // takeTunnel takes the connected tunnel for a run, and finds the application. When there is no
@@ -436,7 +427,7 @@ func (a *App) takeTunnel(ctx context.Context) (taken, error) {
 		return taken{}, err
 	}
 	tk.path = path
-	tk.argv, tk.note, err = a.applicationArgv(ctx)
+	tk.startArgs, err = a.applicationArgv(ctx)
 	if err != nil {
 		a.closeTunnelOf(tk.tun)
 		return taken{}, err

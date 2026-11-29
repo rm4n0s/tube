@@ -419,3 +419,7 @@ func (s *Sandbox) close() error {
 	}
 	return nil
 }
+
+// NamesNote is the line of docs/SPEC.md §19.9 about the names of programs that do not use the
+// proxy on macOS; on Linux every name goes through the namespace's resolver, and there is none.
+func NamesNote(bool) string { return "" }
