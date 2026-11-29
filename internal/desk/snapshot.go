@@ -55,6 +55,9 @@ type App struct {
 	Terminal bool
 	// Unsupported is why the application gets no launcher, or "".
 	Unsupported string
+	// Flatpak is the ID of the Flatpak application ("org.mozilla.firefox") when it is one:
+	// Program then is flatpak itself.
+	Flatpak string
 	// Launchers are the names of the launchers that gtube made for it, sorted: it is "in the
 	// menu" when it has one.
 	Launchers []string
@@ -72,9 +75,12 @@ type Launcher struct {
 	AppID string
 	// Program is the program of the application.
 	Program string
+	// Flatpak is the ID of the Flatpak application that the launcher runs, or "".
+	Flatpak string
 	// InMenu and InBin say where the launcher is.
 	InMenu, InBin bool
-	// AppMissing says that the program of the application is gone ("application not found").
+	// AppMissing says that the program of the application is gone, or that a Flatpak
+	// application is no longer installed ("application not found").
 	AppMissing bool
 	// OtherGtube says that the launcher runs a gtube that is not this program, or one that is
 	// gone ("made by another gtube").
@@ -190,7 +196,7 @@ func appsOf(list []deskapps.App, names map[appKey][]string) []App {
 		}
 		out = append(out, App{
 			ID: keyOf(a).appID(), Kind: kind, Name: a.Name, Program: a.Program, ProgramName: a.ProgramName,
-			Hidden: a.NoDisplay, Terminal: kind == KindMenu && a.Terminal, Unsupported: a.Unsupported,
+			Hidden: a.NoDisplay, Terminal: kind == KindMenu && a.Terminal, Unsupported: a.Unsupported, Flatpak: a.Flatpak,
 			Launchers: slices.Clone(names[keyOf(a)]),
 		})
 	}
@@ -213,7 +219,8 @@ func (d *Desk) Snapshot() Snapshot {
 		}
 		l := Launcher{
 			Name: r.Name, MenuName: sanitize.Display(r.MenuName, launchers.MaxMenuNameLen), Program: sanitize.Display(r.App.Program, maxPath),
-			InMenu: r.InMenu, InBin: r.InBin, AppMissing: s.marks[r.Name].appMissing, OtherGtube: s.marks[r.Name].otherGtube,
+			Flatpak: sanitize.Display(r.App.Flatpak, maxPath),
+			InMenu:  r.InMenu, InBin: r.InBin, AppMissing: s.marks[r.Name].appMissing, OtherGtube: s.marks[r.Name].otherGtube,
 		}
 		if found[keyOfRecord(r)] {
 			l.AppID = keyOfRecord(r).appID()

@@ -250,7 +250,11 @@ func (s *paneState) Build(bc m.BuildContext) m.Widget {
 		case l.Broken != "":
 			children = append(children, line("broken: "+l.Broken, colors.Bad), line(onlyRemove, colors.Dim))
 		case l.AppMissing:
-			children = append(children, line(markAppMissing+": "+l.Program+" is gone. "+onlyRemove, colors.Attention))
+			gone := l.Program
+			if l.Flatpak != "" {
+				gone = "the Flatpak application " + l.Flatpak
+			}
+			children = append(children, line(markAppMissing+": "+gone+" is gone. "+onlyRemove, colors.Attention))
 		case w.app == nil:
 			children = append(children, line(appNotListed+" "+onlyRemove, colors.Attention))
 		}
@@ -287,6 +291,18 @@ func (s *paneState) Build(bc m.BuildContext) m.Widget {
 		m.SingleChildScrollViewOpts{Padding: m.NewEdgeInsetsAll(16)})
 }
 
+// flatpakLabel begins what the window says an application of Flatpak runs.
+const flatpakLabel = "Flatpak: "
+
+// runs is what the window says an application runs: its program, or, for a Flatpak
+// application, whose program is flatpak whatever it is, "Flatpak: " and its ID.
+func runs(program, flatpak string) string {
+	if flatpak != "" {
+		return flatpakLabel + flatpak
+	}
+	return program
+}
+
 // header is the icon, the name and the program.
 func (s *paneState) header(bc m.BuildContext) m.Widget {
 	theme, colors := m.ThemeOf(bc), colorsOf(bc)
@@ -295,14 +311,14 @@ func (s *paneState) header(bc m.BuildContext) m.Widget {
 	var icon m.Widget
 	switch a, l := w.app, w.launcher; {
 	case w.editable():
-		title, program = a.Name, a.Program
+		title, program = a.Name, runs(a.Program, a.Flatpak)
 		icon = picture(s.preview, signOf(*a), paneIconSize, w.actions.IconError)
 	case l != nil && l.Broken != "":
 		title = l.Name
 		icon = m.NewSizedBox(m.NewIcon(m.Icons.ErrorOutline(), m.IconOpts{Color: m.Some(colors.Bad), Size: m.Some(paneIconSize * 0.78)}),
 			m.SizedBoxOpts{Width: m.Some(paneIconSize), Height: m.Some(paneIconSize)})
 	case l != nil:
-		title, program = l.MenuName, l.Program
+		title, program = l.MenuName, runs(l.Program, l.Flatpak)
 		name := l.Name
 		icon = plainSign(launcherSign(*l), paneIconSize)
 		if l.InMenu {
@@ -311,7 +327,7 @@ func (s *paneState) header(bc m.BuildContext) m.Widget {
 		}
 	default:
 		// An application that gets no launcher: its own icon.
-		title, program = a.Name, a.Program
+		title, program = a.Name, runs(a.Program, a.Flatpak)
 		appID := a.ID
 		icon = plainSign(signOf(*a), paneIconSize)
 		if a.Kind == desk.KindMenu {

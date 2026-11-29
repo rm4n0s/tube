@@ -59,7 +59,7 @@ func matches(a App, q string) bool {
 	if q == "" {
 		return true
 	}
-	fields := append([]string{a.Name, a.GenericName, a.ProgramName, a.Program}, a.Keywords...)
+	fields := append([]string{a.Name, a.GenericName, a.ProgramName, a.Program, a.Flatpak}, a.Keywords...)
 	for _, f := range fields {
 		if strings.Contains(strings.ToLower(f), q) {
 			return true

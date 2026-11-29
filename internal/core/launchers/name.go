@@ -52,12 +52,18 @@ func CheckName(name string) error {
 }
 
 // DefaultName is the launcher name that gtube proposes for an application: "tube-" and the name
-// of its program, in lower case, with every run of other characters made one hyphen. When taken
-// says that the name is in use, "-2", "-3" and so on is added.
+// of its program, in lower case, with every run of other characters made one hyphen. For a
+// Flatpak application, whose program is flatpak, the name is the last part of its ID
+// ("tube-firefox" for org.mozilla.firefox). When taken says that the name is in use, "-2", "-3"
+// and so on is added.
 func DefaultName(app deskapps.App, taken func(string) bool) string {
+	source := app.ProgramName
+	if app.Flatpak != "" {
+		source = app.Flatpak[strings.LastIndexByte(app.Flatpak, '.')+1:]
+	}
 	var b strings.Builder
 	hyphen := false
-	for _, r := range strings.ToLower(app.ProgramName) {
+	for _, r := range strings.ToLower(source) {
 		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
 			if hyphen && b.Len() > 0 {
 				b.WriteByte('-')

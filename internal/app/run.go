@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"context"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -120,7 +119,7 @@ func (a *App) Start(ctx context.Context) error {
 	_ = pty.SetSize(master, cols, rows)
 	r := &run{
 		master: master, out: termlog.New(outputLines, outputWidth),
-		appName: sanitize.Display(filepath.Base(a.opts.Argv[0]), maxNameInError),
+		appName: applicationName(a.opts.Argv),
 		copied:  make(chan struct{}), sampled: make(chan struct{}), joined: make(chan struct{}),
 		stopJoin: make(chan struct{}), kick: make(chan struct{}, 1),
 	}

@@ -4,6 +4,7 @@ package sandbox
 
 import (
 	"bytes"
+	"io"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/rm4n0s/errors"
+	"github.com/rm4n0s/tube/internal/core/flatpak"
 	"github.com/rm4n0s/tube/internal/core/sanitize"
 	"golang.org/x/sys/unix"
 )
@@ -22,6 +24,10 @@ const (
 	TagKeeperResolvMountFailed = "KeeperResolvMountFailed"
 	TagKeeperResolvWriteFailed = "KeeperResolvWriteFailed"
 	TagKeeperNoTempDir         = "KeeperNoTempDir"
+	// TagKeeperFlatpakFolderFailed is the Tag of the folder of Flatpak's helper that cannot be
+	// made, and TagKeeperFlatpakCoverFailed of the one that cannot be covered.
+	TagKeeperFlatpakFolderFailed = "KeeperFlatpakFolderFailed"
+	TagKeeperFlatpakCoverFailed  = "KeeperFlatpakCoverFailed"
 )
 
 // The limits of the C library's resolver: three servers, six search domains.
@@ -42,6 +48,26 @@ const (
 
 // resolvConfPath is the file of the C library's resolver.
 const resolvConfPath = "/etc/resolv.conf"
+
+// The folder in which Flatpak's session helper keeps its copies of the machine's resolv.conf,
+// hosts, host.conf, gai.conf and localtime: <runtime folder>/.flatpak-helper/monitor. "flatpak
+// run" binds it into the application's sandbox, where /etc/resolv.conf leads into it.
+const (
+	runtimeDirVar     = "XDG_RUNTIME_DIR"
+	flatpakHelperDir  = ".flatpak-helper"
+	flatpakMonitorDir = "monitor"
+)
+
+// monitorFiles are the files of the machine that the covered folder of Flatpak gets a copy of,
+// by their names there; resolv.conf is Tube's. maxMonitorFile is the largest that is copied.
+var monitorFiles = map[string]string{
+	"hosts":     "/etc/hosts",
+	"host.conf": "/etc/host.conf",
+	"gai.conf":  "/etc/gai.conf",
+	"localtime": "/etc/localtime",
+}
+
+const maxMonitorFile = 1 << 20
 
 // coveredDirs are the folders through which the C library reaches a resolver of the machine
 // (docs/SPEC.md §8.4). Each one that exists is covered with an empty tmpfs.
@@ -100,14 +126,28 @@ type dnsFiles struct {
 	covered []string
 	// bound is the file that is bind-mounted over target, once it is.
 	bound string
+
+	// runtimeDir is the user's runtime folder, where Flatpak's helper has its folder; "" when
+	// the environment names none.
+	runtimeDir string
+	// flatpakApp says that the application is Flatpak's command: the folder of its helper is
+	// made when it is not there yet.
+	flatpakApp bool
+	// monitor is the folder of Flatpak's helper once it is covered, links resolved.
+	monitor string
 }
 
-// newDNSFiles are the DNS files of the keeper, from its environment.
+// newDNSFiles are the DNS files of the keeper, from its environment and its arguments (the
+// application is the first one).
 func newDNSFiles() *dnsFiles {
 	d := &dnsFiles{resolvPath: resolvConfPath, tmpDir: os.Getenv(keeperTmpVar)}
 	if path := os.Getenv(keeperResolvVar); path != "" {
 		d.resolvPath = path
 	}
+	if dir := os.Getenv(runtimeDirVar); filepath.IsAbs(dir) {
+		d.runtimeDir = filepath.Clean(dir)
+	}
+	d.flatpakApp = len(os.Args) > 1 && flatpak.IsProgram(os.Args[1])
 	return d
 }
 
@@ -123,9 +163,18 @@ func (d *dnsFiles) apply(dns []netip.Addr, search []string) (warnings []string, 
 				return nil, err
 			}
 		}
+		if err := d.coverFlatpak(); err != nil {
+			return nil, err
+		}
 		d.ready = true
 	}
 	content := ResolvConf(dns, search)
+	if d.monitor != "" {
+		// Rewritten in place: the sandbox of a Flatpak application that runs shows this file.
+		if err := writeResolv(filepath.Join(d.monitor, "resolv.conf"), content, false); err != nil {
+			return nil, err
+		}
+	}
 	if !slices.ContainsFunc(dns, func(a netip.Addr) bool { return a.IsValid() && a.Zone() == "" }) {
 		warnings = append(warnings, warnNoDNSServer)
 	}
@@ -208,6 +257,94 @@ func (d *dnsFiles) cover(dir string) error {
 	}
 	d.covered = append(d.covered, real)
 	return nil
+}
+
+// coverFlatpak covers the folder of Flatpak's session helper with a tmpfs of the namespace that
+// holds copies of the machine's hosts, host.conf, gai.conf and localtime, and a timezone file as
+// the helper writes it; apply writes Tube's resolv.conf into it (docs/SPEC.md §8.9). The helper
+// runs outside the namespace and keeps the machine's resolv.conf in that folder; "flatpak run"
+// binds the folder, as the namespace shows it, into the application's sandbox.
+//
+// A folder that is not there is left alone, but when the application is Flatpak's command:
+// then it is made, with the modes that the helper gives it, since the helper would make it a
+// moment later, when nothing could cover it any more. Without a runtime folder in the
+// environment there is nothing to cover. A file of the machine that cannot be read, or that is
+// larger than 1 MiB, is left out: the application then has none.
+func (d *dnsFiles) coverFlatpak() error {
+	if d.runtimeDir == "" {
+		return nil
+	}
+	helper := filepath.Join(d.runtimeDir, flatpakHelperDir)
+	monitor := filepath.Join(helper, flatpakMonitorDir)
+	info, err := os.Stat(monitor)
+	switch {
+	case err == nil && !info.IsDir():
+		// Not a folder: Flatpak's helper cannot keep its files there either.
+		return nil
+	case err != nil && !d.flatpakApp:
+		return nil
+	case err != nil:
+		// Not there, or not to be looked at: making it says which.
+		err = os.Mkdir(helper, 0o700)
+		if err == nil || os.IsExist(err) {
+			err = os.Mkdir(monitor, 0o755)
+		}
+		if err != nil && !os.IsExist(err) {
+			return errors.NewErr(TagKeeperFlatpakFolderFailed, err).SetMetadata("dir", monitor)
+		}
+	}
+	real, err := filepath.EvalSymlinks(monitor)
+	if err == nil {
+		err = unix.Mount("tmpfs", real, "tmpfs", unix.MS_NOSUID|unix.MS_NODEV|unix.MS_NOEXEC, "size=8m,mode=0755")
+	}
+	if err != nil {
+		return errors.NewErr(TagKeeperFlatpakCoverFailed, err).SetMetadata("dir", monitor)
+	}
+	d.monitor = real
+	for name, path := range monitorFiles {
+		if data, ok := readSmall(path); ok {
+			// A copy that cannot be written is a file that the application does not have.
+			_ = os.WriteFile(filepath.Join(real, name), data, 0o644)
+		}
+	}
+	// As the helper does: the name of the time zone, for a sandbox that cannot read the link.
+	_ = os.WriteFile(filepath.Join(real, "timezone"), []byte(timezone()+"\n"), 0o644)
+	return nil
+}
+
+// readSmall reads a file of the machine for the covered folder of Flatpak. ok is false when it
+// cannot be read or is larger than maxMonitorFile.
+func readSmall(path string) (data []byte, ok bool) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, false
+	}
+	defer func() { _ = f.Close() }()
+	data, err = io.ReadAll(io.LimitReader(f, maxMonitorFile+1))
+	return data, err == nil && len(data) <= maxMonitorFile
+}
+
+// maxZoneName is the longest name of a time zone that is used.
+const maxZoneName = 128
+
+// timezone is the name of the machine's time zone as Flatpak finds it: what follows
+// "zoneinfo/" in the path that /etc/localtime leads to, else the first line of /etc/timezone,
+// else UTC. A name that could not be drawn as it is, is not a name.
+func timezone() string {
+	plain := func(zone string) bool {
+		return zone != "" && len(zone) <= maxZoneName && sanitize.Display(zone, maxZoneName) == zone
+	}
+	if target, err := filepath.EvalSymlinks("/etc/localtime"); err == nil {
+		if _, zone, ok := strings.Cut(target, "/zoneinfo/"); ok && plain(zone) {
+			return zone
+		}
+	}
+	if data, ok := readSmall("/etc/timezone"); ok {
+		if zone, _, _ := strings.Cut(string(data), "\n"); plain(zone) {
+			return zone
+		}
+	}
+	return "UTC"
 }
 
 // inCovered says whether resolv.conf leads into a covered folder.

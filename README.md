@@ -174,7 +174,9 @@ take the mark away, or to build Tube yourself with `go install`.
   encrypted private keys, and challenge/response logins.
 - In the terminal UI the application's terminal shows plain lines. A full-screen program
   (`vim`, `htop`, `ssh`) is run with `--profile`.
-- Flatpak and Snap applications are not tested, and gtube makes no menu entry for them.
+- Flatpak applications run through Tube (`tube flatpak run org.mozilla.firefox`, and gtube makes
+  menu entries for them), with the limits that `docs/GUIDE.md` ("Flatpak applications") names.
+  Snap applications do not, and gtube makes no menu entry for them.
 - gtube is for Linux only.
 - On macOS:
   - programs that leave their network to a process that macOS starts (Safari and other WebKit

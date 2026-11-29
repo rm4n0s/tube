@@ -1,4 +1,23 @@
 [Desktop Entry]
 Type=Application
 Name=Flat App
-Exec=flatpak run --branch=stable --arch=x86_64 org.example.Flat @@u %U @@
+Exec=flatpak run --branch=stable --arch=x86_64 --command=flat --file-forwarding org.example.Flat @@u %U @@
+Icon=org.example.Flat
+Actions=window;shell;other;plain;
+X-Flatpak=org.example.Flat
+
+[Desktop Action window]
+Name=New Window
+Exec=flatpak run --branch=stable --arch=x86_64 --command=flat --file-forwarding org.example.Flat --new-window @@u %U @@
+
+[Desktop Action shell]
+Name=A Shell
+Exec=flatpak run --command=sh org.example.Flat
+
+[Desktop Action other]
+Name=Another Application
+Exec=flatpak run --command=flat org.example.Other --x
+
+[Desktop Action plain]
+Name=Not A Run
+Exec=flatpak list

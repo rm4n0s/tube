@@ -9,6 +9,8 @@ Tube runs one application through a VPN, and only that application: `tube firefo
 
 **`docs/SPEC.md` is the source of truth.** Read the sections that cover a task before starting it. If the code and the spec disagree, or a task needs a decision the spec doesn't make, ask instead of guessing. When a decision changes, update the spec on the same branch.
 
+**Flatpak applications** run through Tube too, and gtube makes menu entries for them (the user, 2026-11-30: "make it work with flatpak applications"): `tube flatpak run <application>` (SPEC §8.9). Snap applications do not.
+
 ## License
 This repository is **GPL-2.0-only** (the user, 2026-11-25), because gopenvpn-conn is: a program that uses it and is distributed must be under the GPL-2.0 as a whole. `LICENSE` is the text of the GPL version 2.
 - Every Go file starts with `// SPDX-License-Identifier: GPL-2.0-only`
@@ -63,6 +65,7 @@ Before reporting a task as finished, run `gofmt` (on `assets`, `cmd` and `intern
 - `internal/gui/...` holds the windows of gtube, on Glutter. It imports `internal/app` and `internal/desk`, and nothing imports it but `cmd/gtube`
 - `internal/desk/` is the application behind gtube's menu window: the applications of the desktop and the launchers. It imports the core and no UI library
 - `internal/core/desktopentry`, `deskapps`, `icons` and `launchers` read the desktop's files and write the launchers (SPEC §21); the first three are taken from Jailcat
+- `internal/core/flatpak` takes the command line `flatpak run ...` apart (SPEC §8.9); it reads words only
 - `assets/` holds the files that are built into the programs (`embed`): Tube's logo as the badge of an icon and as the icon of the tray. Package `assets` imports nothing of the module; its `README.md` says how each file is made
 - `internal/archtest/` checks the package boundaries and forbidden imports, and holds the error-tag tool
 - `docs/SPEC.md` is the specification; `docs/IMPLEMENTATION.md` is the step-by-step plan; `docs/IMPLEMENTED.md` logs finished steps; `docs/implemented-proof-images/` holds each step's proofs
@@ -200,6 +203,7 @@ Tube exists so that an application's traffic goes through the VPN and nowhere el
 - Never look for, list, open or read files outside this project folder (no home-directory keys, profiles, configs, logs or other projects). If something outside it is needed, ask the user to provide it. Exceptions: dependency source in the Go module cache (including gopenvpn-conn's), and temporary folders your own tests and scripts create
 - Never let a test, proof or check use the user's real Tube profiles, configuration or state: Go tests isolate the folders (`storagetest.Isolate`), and scripts run the program through `scripts/isolated.sh`, `scripts/tui-proof.sh` or `scripts/gui-proof.sh`
 - Never let a test, proof or check write into the user's real menu, bin folder or icons (`~/.local/share/applications`, `~/.local/bin`, `~/.local/share/icons`), or read the machine's own applications and icons: tests use fixtures in `testdata/` and folders under `t.TempDir()`. Never run a launcher that was installed into the real home
+- Never let a test, proof or check read the machine's Flatpak applications, or start one: the tests of Flatpak build and install an application of their own into an installation of their own (`internal/core/flatpak/flatpaktest`), with no session bus or one that the test starts
 - Never open a window on the user's desktop from a test, a proof or a check: gtube runs there only inside a headless compositor (`scripts/headless.sh`, `scripts/gui-proof.sh`), with a session bus of its own. Widget tests need no display at all
 - Don't let a Glutter type appear in `internal/core`, `internal/app` or `internal/desk`
 - Never let a test, proof or check listen on anything but `127.0.0.1` or `::1` (or an address inside a private namespace), or on a fixed port: ask for port 0 and read the port back
@@ -221,4 +225,5 @@ A run that uses too much memory is killed by the OS (exit 137) and takes the ses
 - Every error Tag has a route test
 - A headless compositor has no input device, so nothing in it can be clicked with `swaymsg`: a test or a proof that clicks in the real gtube uses the virtual pointer of `internal/gui/guitest/wlpointer` (`scripts/gui-proof.sh --click` does). Every widget test gets its fake desktop from `guitest.New`, so that nothing of gtube ever asks the session bus of the machine
 - The windows of gtube are tested with `gluttertest` (`PumpWidget`, `Pump`, `Tap`, `EnterText`, finders) over the fake application of `apptest` and the fake of `internal/desk`, with the test's clock and `Tester.FakeDesktop()` for the file chooser, the tray and the notifications; no display needed. A page gets a golden image (`Tester.MatchesGolden`), which is looked at when it changes
+- A change to how a Flatpak application runs (its `resolv.conf`, its arguments, how it ends) gets a test that runs the real `flatpak` with the application of `flatpaktest` inside the namespace, in the three ways Flatpak gives an application its `resolv.conf` (SPEC §16.2); they skip when `flatpak` is not installed
 - Desktop entries, applications and icons are tested on fixtures in `testdata/`; what a launcher writes is compared with golden text

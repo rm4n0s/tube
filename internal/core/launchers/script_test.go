@@ -23,6 +23,7 @@ func TestScriptGolden(t *testing.T) {
 		{"firefox.sh.golden", "tube-firefox", "/usr/bin/firefox", nil},
 		{"code.sh.golden", "tube-code", "/usr/share/code/code", []string{"--unity-launch"}},
 		{"curl.sh.golden", "tube-curl", "/usr/bin/curl", nil},
+		{"flatpak-firefox.sh.golden", "tube-firefox", flatFirefox.Program, flatFirefox.Args},
 	}
 	for _, tt := range tests {
 		t.Run(tt.golden, func(t *testing.T) {

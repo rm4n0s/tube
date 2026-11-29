@@ -11,6 +11,7 @@ import (
 	"github.com/rm4n0s/errors"
 	"github.com/rm4n0s/tube/assets"
 	"github.com/rm4n0s/tube/internal/core/deskapps"
+	"github.com/rm4n0s/tube/internal/core/flatpak"
 	"github.com/rm4n0s/tube/internal/core/icons"
 	"github.com/rm4n0s/tube/internal/core/launchers"
 	"github.com/rm4n0s/tube/internal/core/sanitize"
@@ -110,10 +111,22 @@ func (d *Desk) InstalledIcon(ctx context.Context, name string) (Icon, error) {
 // first launcher, by name, whose record names program, that is in the menu, and whose icon can be
 // read. Without such a launcher there is none, and no error. It reads the records that
 // Open read, and one icon.
-func (d *Desk) ProgramIcon(ctx context.Context, program string) (Icon, error) {
+//
+// args are the arguments that gtube runs the program with. They matter for flatpak, which is the
+// program of every Flatpak application: the launcher then is one of the application that "flatpak
+// run" names, and a flatpak that runs no application that can be read has no launcher.
+func (d *Desk) ProgramIcon(ctx context.Context, program string, args []string) (Icon, error) {
 	program = filepath.Clean(program)
+	id := ""
+	if flatpak.IsProgram(program) {
+		run, ok := flatpak.ParseRun(append([]string{program}, args...))
+		if !ok {
+			return Icon{}, nil
+		}
+		id = run.ID()
+	}
 	for _, r := range d.current().records {
-		if r.Broken != "" || !r.InMenu || filepath.Clean(r.App.Program) != program {
+		if r.Broken != "" || !r.InMenu || filepath.Clean(r.App.Program) != program || r.App.Flatpak != id {
 			continue
 		}
 		icon, err := d.InstalledIcon(ctx, r.Name)

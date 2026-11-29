@@ -36,6 +36,7 @@ func TestEntryGolden(t *testing.T) {
 		{"firefox.desktop.golden", spec("tube-firefox", "Firefox (Tube)"), firefox},
 		{"code.desktop.golden", spec("tube-code", "Visual Studio Code (Tube)"), code},
 		{"curl.desktop.golden", spec("tube-curl", "curl (Tube)"), curl},
+		{"flatpak-firefox.desktop.golden", spec("tube-firefox", "Firefox (Tube)"), flatFirefox},
 	}
 	for _, tt := range tests {
 		t.Run(tt.golden, func(t *testing.T) {

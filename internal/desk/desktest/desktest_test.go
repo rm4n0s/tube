@@ -34,7 +34,7 @@ func launcherNames(list []desk.Launcher) []string {
 
 func TestSampleIsSortedAsTheDeskSorts(t *testing.T) {
 	snap := Sample().Snapshot()
-	if got := names(snap.Apps); !reflect.DeepEqual(got, []string{"Boxed", "curl", "Files", "Firefox", "Htop", "Keyboard Settings", "ping", "Thunderbird"}) {
+	if got := names(snap.Apps); !reflect.DeepEqual(got, []string{"Boxed", "curl", "Files", "Firefox", "Htop", "Keyboard Settings", "Notes", "ping", "Thunderbird"}) {
 		t.Errorf("the applications: %q", got)
 	}
 	if got := launcherNames(snap.Launchers); !reflect.DeepEqual(got, []string{"tube-broken", "tube-firefox", "tube-old", "tube-ping"}) {
@@ -66,9 +66,10 @@ func TestSearch(t *testing.T) {
 		hidden bool
 		want   []string
 	}{
-		{"everything: the menu first", "", desk.FilterAll, false, []string{"Boxed", "Files", "Firefox", "Htop", "Thunderbird", "curl", "ping"}},
-		{"with the hidden one", "", desk.FilterMenu, true, []string{"Boxed", "Files", "Firefox", "Htop", "Keyboard Settings", "Thunderbird"}},
+		{"everything: the menu first", "", desk.FilterAll, false, []string{"Boxed", "Files", "Firefox", "Htop", "Notes", "Thunderbird", "curl", "ping"}},
+		{"with the hidden one", "", desk.FilterMenu, true, []string{"Boxed", "Files", "Firefox", "Htop", "Keyboard Settings", "Notes", "Thunderbird"}},
 		{"the programs", "", desk.FilterPrograms, false, []string{"curl", "ping"}},
+		{"the ID of a Flatpak application", "org.example", desk.FilterAll, false, []string{"Boxed"}},
 		{"the names that begin with the text first", "fi", desk.FilterAll, false, []string{"Files", "Firefox"}},
 		{"by the program", " NAUTILUS ", desk.FilterAll, false, []string{"Files"}},
 		{"in the middle of a name", "bird", desk.FilterAll, false, []string{"Thunderbird"}},
@@ -137,6 +138,8 @@ func TestDefaults(t *testing.T) {
 		{"thunderbird.desktop", "tube-thunderbird", "Thunderbird (Tube)"},
 		{"firefox.desktop", "tube-firefox-2", "Firefox (Tube)"},
 		{"program/curl", "tube-curl", "curl (Tube)"},
+		// A Flatpak application is named by the last part of its ID.
+		{"org.example.Boxed.desktop", "tube-boxed", "Boxed (Tube)"},
 		{"none.desktop", "", ""},
 	} {
 		if name, menuName := f.Defaults(tt.appID); name != tt.name || menuName != tt.menuName {
@@ -216,11 +219,11 @@ func TestScanPutsNextInPlace(t *testing.T) {
 	if err := f.Scan(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if got := f.Snapshot(); !got.Scanned || len(got.Apps) != 8 || emitted != 1 {
+	if got := f.Snapshot(); !got.Scanned || len(got.Apps) != 9 || emitted != 1 {
 		t.Errorf("the snapshot after the scan: %d applications, scanned %v, %d events", len(got.Apps), got.Scanned, emitted)
 	}
 	// A second scan keeps what the first one found.
-	if err := f.Scan(context.Background()); err != nil || len(f.Snapshot().Apps) != 8 {
+	if err := f.Scan(context.Background()); err != nil || len(f.Snapshot().Apps) != 9 {
 		t.Errorf("the second scan: %v", err)
 	}
 }

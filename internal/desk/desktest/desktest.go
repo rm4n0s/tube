@@ -47,20 +47,22 @@ type Fake struct {
 
 var _ desk.Desktop = (*Fake)(nil)
 
-// Sample has eight applications (six of the menu, one of them hidden, one that wants a terminal,
-// one that gets no launcher; two programs) and four launchers: one of Firefox, one whose
-// application is gone, one of a program that another gtube made, and a broken one.
+// Sample has nine applications (seven of the menu, one of them hidden, one that wants a terminal,
+// one of Flatpak, one of Snap, which gets no launcher; two programs) and four launchers: one of
+// Firefox, one whose application is gone, one of a program that another gtube made, and a broken
+// one.
 func Sample() *Fake {
 	return &Fake{
 		Snap: desk.Snapshot{
 			Scanned: true, Bin: "~/.local/bin", BinInPath: true,
 			Apps: []desk.App{
-				{ID: "org.example.Boxed.desktop", Name: "Boxed", Program: "/usr/bin/flatpak", ProgramName: "flatpak", Unsupported: "Flatpak and Snap applications are not supported"},
+				{ID: "org.example.Boxed.desktop", Name: "Boxed", Program: "/usr/bin/flatpak", ProgramName: "flatpak", Flatpak: "org.example.Boxed"},
 				{ID: "program/curl", Kind: desk.KindProgram, Name: "curl", Program: "/usr/bin/curl", ProgramName: "curl"},
 				{ID: "org.gnome.Nautilus.desktop", Name: "Files", Program: "/usr/bin/nautilus", ProgramName: "nautilus"},
 				{ID: "firefox.desktop", Name: "Firefox", Program: "/usr/bin/firefox", ProgramName: "firefox", Launchers: []string{"tube-firefox"}},
 				{ID: "htop.desktop", Name: "Htop", Program: "/usr/bin/htop", ProgramName: "htop", Terminal: true},
 				{ID: "keyboard.desktop", Name: "Keyboard Settings", Program: "/usr/bin/keyboard-settings", ProgramName: "keyboard-settings", Hidden: true},
+				{ID: "notes_notes.desktop", Name: "Notes", Program: "/snap/bin/notes", ProgramName: "notes", Unsupported: "Snap applications are not supported"},
 				{ID: "program/ping", Kind: desk.KindProgram, Name: "ping", Program: "/usr/bin/ping", ProgramName: "ping", Launchers: []string{"tube-ping"}},
 				{ID: "thunderbird.desktop", Name: "Thunderbird", Program: "/usr/bin/thunderbird", ProgramName: "thunderbird"},
 			},
@@ -184,7 +186,7 @@ func (f *Fake) Snapshot() desk.Snapshot {
 }
 
 // Search looks in the applications of Snap as the desk does (docs/SPEC.md §21.3): by the name,
-// the program's name and the program's path, without case; the names that begin with the text
+// the program's name, the program's path and the ID of a Flatpak application, without case; the names that begin with the text
 // first; without a text the applications of the menu before the programs.
 func (f *Fake) Search(text string, filter desk.Filter, hidden bool) []desk.App {
 	text = strings.ToLower(strings.TrimSpace(text))
@@ -202,7 +204,7 @@ func (f *Fake) Search(text string, filter desk.Filter, hidden bool) []desk.App {
 		switch {
 		case text == "" && a.Kind == desk.KindMenu, text != "" && strings.HasPrefix(name, text):
 			first = append(first, a)
-		case text == "", strings.Contains(name, text), strings.Contains(strings.ToLower(a.Program), text):
+		case text == "", strings.Contains(name, text), strings.Contains(strings.ToLower(a.Program), text), strings.Contains(strings.ToLower(a.Flatpak), text):
 			rest = append(rest, a)
 		}
 	}
@@ -266,8 +268,9 @@ func (f *Fake) LauncherIcon(ctx context.Context, appID, name, menuName string) (
 	return Picture(letterColor, true), NoIconNote, nil
 }
 
-// Defaults are "tube-" and the program's name, with "-2", "-3" when a launcher of Snap has the
-// name, and the application's name with " (Tube)".
+// Defaults are "tube-" and the program's name (for a Flatpak application, the last part of its
+// ID), with "-2", "-3" when a launcher of Snap has the name, and the application's name with
+// " (Tube)".
 func (f *Fake) Defaults(appID string) (name, menuName string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -278,9 +281,13 @@ func (f *Fake) Defaults(appID string) (name, menuName string) {
 	taken := func(name string) bool {
 		return slices.ContainsFunc(f.Snap.Launchers, func(l desk.Launcher) bool { return l.Name == name })
 	}
-	name = "tube-" + a.ProgramName
+	base := "tube-" + a.ProgramName
+	if a.Flatpak != "" {
+		base = "tube-" + strings.ToLower(a.Flatpak[strings.LastIndexByte(a.Flatpak, '.')+1:])
+	}
+	name = base
 	for n := 2; taken(name); n++ {
-		name = "tube-" + a.ProgramName + "-" + strconv.Itoa(n)
+		name = base + "-" + strconv.Itoa(n)
 	}
 	return name, a.Name + " (Tube)"
 }

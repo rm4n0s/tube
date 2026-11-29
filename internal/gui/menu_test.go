@@ -117,8 +117,8 @@ func TestTheMenuListsTheApplications(t *testing.T) {
 	w := menu(t)
 	for _, want := range []string{
 		"Apps", "In the menu (4)", "Profiles", menuWhat,
-		"Boxed", "Files", "Firefox", "Htop", "Thunderbird", "curl", "ping",
-		"flatpak", "nautilus", "firefox", "not supported", selectAnApp,
+		"Boxed", "Files", "Firefox", "Htop", "Notes", "Thunderbird", "curl", "ping",
+		"Flatpak: org.example.Boxed", "nautilus", "firefox", "not supported", selectAnApp,
 		"All", "Menu applications", "Programs", "Show hidden applications",
 	} {
 		if !w.has(want) {
@@ -148,7 +148,7 @@ func TestTheSearchTheFiltersAndTheHiddenOnes(t *testing.T) {
 	w := menu(t)
 	shown := func(names ...string) {
 		t.Helper()
-		for _, name := range []string{"Boxed", "Files", "Firefox", "Htop", "Keyboard Settings", "Thunderbird", "curl", "ping"} {
+		for _, name := range []string{"Boxed", "Files", "Firefox", "Htop", "Keyboard Settings", "Notes", "Thunderbird", "curl", "ping"} {
 			if got, want := w.has(name), slices.Contains(names, name); got != want {
 				t.Errorf("%s is shown: %v, want %v", name, got, want)
 			}
@@ -168,12 +168,12 @@ func TestTheSearchTheFiltersAndTheHiddenOnes(t *testing.T) {
 	w.tap(keyMenuFilter + "programs")
 	shown("curl", "ping")
 	w.tap(keyMenuFilter + "menu")
-	shown("Boxed", "Files", "Firefox", "Htop", "Thunderbird")
+	shown("Boxed", "Files", "Firefox", "Htop", "Notes", "Thunderbird")
 	w.tap(keyMenuHidden)
-	shown("Boxed", "Files", "Firefox", "Htop", "Keyboard Settings", "Thunderbird")
+	shown("Boxed", "Files", "Firefox", "Htop", "Keyboard Settings", "Notes", "Thunderbird")
 	w.tap(keyMenuFilter + "all")
 	w.tap(keyMenuHidden)
-	shown("Boxed", "Files", "Firefox", "Htop", "Thunderbird", "curl", "ping")
+	shown("Boxed", "Files", "Firefox", "Htop", "Notes", "Thunderbird", "curl", "ping")
 }
 
 // The window looks for the applications when it opens, off the UI goroutine, and on Refresh.
@@ -629,13 +629,27 @@ func TestWhatThePaneSays(t *testing.T) {
 		name string
 		// change changes the sample of the desk before the window opens.
 		change func(f *desktest.Fake)
+		// appID is the application that is selected, or "launcher:" and a launcher's name.
 		appID  string
 		has    []string
 		hasNot []string
 	}{
 		{
-			"an application that gets no launcher", func(*desktest.Fake) {}, "org.example.Boxed.desktop",
-			[]string{"Flatpak and Snap applications are not supported.", "/usr/bin/flatpak"}, []string{"Install", "Launcher name"},
+			"an application that gets no launcher", func(*desktest.Fake) {}, "notes_notes.desktop",
+			[]string{"Snap applications are not supported.", "/snap/bin/notes"}, []string{"Install", "Launcher name"},
+		},
+		{
+			// It is named by its ID of Flatpak, not by flatpak, which is the program of them all.
+			"a Flatpak application", func(*desktest.Fake) {}, "org.example.Boxed.desktop",
+			[]string{"Flatpak: org.example.Boxed", "Install", "Launcher name"}, []string{"/usr/bin/flatpak", "are not supported"},
+		},
+		{
+			"a launcher whose Flatpak application is gone", func(f *desktest.Fake) {
+				f.Snap.Launchers = append(f.Snap.Launchers, desk.Launcher{
+					Name: "tube-zzz", MenuName: "Gone (Tube)", Program: "/usr/bin/flatpak", Flatpak: "org.example.Gone", InMenu: true, AppMissing: true,
+				})
+			}, "launcher:tube-zzz",
+			[]string{"Flatpak: org.example.Gone", "application not found: the Flatpak application org.example.Gone is gone. " + onlyRemove}, []string{"/usr/bin/flatpak"},
 		},
 		{"an application that asks for a terminal", func(*desktest.Fake) {}, "htop.desktop", []string{needsTerminal, "Install", desktest.NoIconNote}, nil},
 		{"an application that asks for none", func(*desktest.Fake) {}, "firefox.desktop", nil, []string{needsTerminal, desktest.NoIconNote, "is not in PATH"}},
@@ -649,7 +663,11 @@ func TestWhatThePaneSays(t *testing.T) {
 			d := desktest.Sample()
 			tt.change(d)
 			w := menuOver(t, d, d)
-			w.selectApp(tt.appID)
+			if name, ok := strings.CutPrefix(tt.appID, "launcher:"); ok {
+				w.selectLauncher(name)
+			} else {
+				w.selectApp(tt.appID)
+			}
 			for _, want := range tt.has {
 				if !w.has(want) {
 					t.Errorf("the pane does not show %q", want)

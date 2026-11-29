@@ -151,6 +151,45 @@ func TestOwnProfileProgram(t *testing.T) {
 	}
 }
 
+func TestApplicationName(t *testing.T) {
+	tests := []struct {
+		argv []string
+		want string
+	}{
+		{[]string{"/usr/bin/firefox", "https://example.com"}, "firefox"},
+		{[]string{"ping"}, "ping"},
+		{[]string{"/usr/bin/flatpak", "run", "--branch=stable", "org.mozilla.firefox", "https://example.com"}, "org.mozilla.firefox"},
+		{[]string{"flatpak", "run", "org.gnome.Calculator/x86_64/stable"}, "org.gnome.Calculator"},
+		{[]string{"flatpak", "list"}, "flatpak"},
+		{[]string{"flatpak", "run", "--an-option-of-tomorrow", "org.gnome.Calculator"}, "flatpak"},
+		{[]string{"flatpak", "run", "not an id"}, "flatpak"},
+	}
+	for _, tt := range tests {
+		if got := applicationName(tt.argv); got != tt.want {
+			t.Errorf("applicationName(%q) = %q, want %q", tt.argv, got, tt.want)
+		}
+	}
+}
+
+func TestTargetName(t *testing.T) {
+	tests := []struct {
+		target []string
+		want   string
+	}{
+		{nil, ""},
+		{[]string{"firefox", "https://example.com"}, "firefox"},
+		{[]string{"/usr/bin/firefox"}, "/usr/bin/firefox"},
+		{[]string{"/usr/bin/flatpak", "run", "--branch=stable", "org.mozilla.firefox", "https://example.com"}, "org.mozilla.firefox"},
+		{[]string{"flatpak", "run", "--an-option-of-tomorrow", "org.mozilla.firefox"}, "flatpak"},
+		{[]string{"flatpak", "list"}, "flatpak"},
+	}
+	for _, tt := range tests {
+		if got := TargetName(tt.target); got != tt.want {
+			t.Errorf("TargetName(%q) = %q, want %q", tt.target, got, tt.want)
+		}
+	}
+}
+
 func TestChoosesProfile(t *testing.T) {
 	tests := []struct {
 		args []string
@@ -194,6 +233,25 @@ func TestApplicationArgv(t *testing.T) {
 		{"thunderbird too, in a folder of its own", []string{"thunderbird"}, []string{"thunderbird", "--no-remote", "--profile", "<dir>"}, "thunderbird"},
 		{"a profile that the user chose is the user's", []string{"firefox", "-P", "work"}, []string{"firefox", "-P", "work"}, ""},
 		{"another program is not touched", []string{"ping", "-c", "1", "example.com"}, []string{"ping", "-c", "1", "example.com"}, ""},
+		{"a Flatpak application ends with Tube", []string{"flatpak", "run", "org.gnome.Calculator"},
+			[]string{"flatpak", "run", "--die-with-parent", "org.gnome.Calculator"}, ""},
+		{"with the option already, nothing is added", []string{"/usr/bin/flatpak", "run", "--die-with-parent", "org.gnome.Calculator"},
+			[]string{"/usr/bin/flatpak", "run", "--die-with-parent", "org.gnome.Calculator"}, ""},
+		{"a flatpak run that cannot be read still ends with Tube", []string{"flatpak", "run", "--an-option-of-tomorrow", "org.mozilla.firefox"},
+			[]string{"flatpak", "run", "--die-with-parent", "--an-option-of-tomorrow", "org.mozilla.firefox"}, ""},
+		{"another command of flatpak is not touched", []string{"flatpak", "list"}, []string{"flatpak", "list"}, ""},
+		{"Flatpak's Firefox gets a profile of its own, which it may read",
+			[]string{"/usr/bin/flatpak", "run", "--branch=stable", "--arch=x86_64", "--command=firefox", "org.mozilla.firefox", "https://example.com"},
+			[]string{"/usr/bin/flatpak", "run", "--filesystem=<dir>", "--die-with-parent", "--branch=stable", "--arch=x86_64", "--command=firefox", "org.mozilla.firefox",
+				"--no-remote", "--profile", "<dir>", "https://example.com"}, "flatpak-firefox"},
+		{"Fedora's Firefox is the same application", []string{"flatpak", "run", "org.mozilla.Firefox"},
+			[]string{"flatpak", "run", "--filesystem=<dir>", "--die-with-parent", "org.mozilla.Firefox", "--no-remote", "--profile", "<dir>"}, "flatpak-firefox"},
+		{"Flatpak's Thunderbird too", []string{"flatpak", "run", "org.mozilla.Thunderbird"},
+			[]string{"flatpak", "run", "--filesystem=<dir>", "--die-with-parent", "org.mozilla.Thunderbird", "--no-remote", "--profile", "<dir>"}, "flatpak-thunderbird"},
+		{"a profile that the user chose for Flatpak's Firefox is the user's", []string{"flatpak", "run", "org.mozilla.firefox", "-P", "work"},
+			[]string{"flatpak", "run", "--die-with-parent", "org.mozilla.firefox", "-P", "work"}, ""},
+		{"another command of the Flatpak application gets no profile", []string{"flatpak", "run", "--command=bash", "org.mozilla.firefox"},
+			[]string{"flatpak", "run", "--die-with-parent", "--command=bash", "org.mozilla.firefox"}, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -204,11 +262,11 @@ func TestApplicationArgv(t *testing.T) {
 			}
 			argv, note := sa.argv, sa.note
 			dir := filepath.Join(dirs.State, tt.program+"-profile")
+			// The note names the program, not the way it is packaged.
+			tt.program = strings.TrimPrefix(tt.program, "flatpak-")
 			want := slices.Clone(tt.want)
 			for i, arg := range want {
-				if arg == "<dir>" {
-					want[i] = dir
-				}
+				want[i] = strings.ReplaceAll(arg, "<dir>", dir)
 			}
 			if !slices.Equal(argv, want) {
 				t.Errorf("the argv is %q, want %q", argv, want)

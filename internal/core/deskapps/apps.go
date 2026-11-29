@@ -22,8 +22,14 @@ const (
 	MaxPrograms = 20000
 )
 
-// NotSupported is the mark of an application that gets no launcher (docs/SPEC.md §21.2).
-const NotSupported = "Flatpak and Snap applications are not supported"
+// The marks of an application that gets no launcher (docs/SPEC.md §21.2).
+const (
+	// SnapNotSupported is the mark of an application of snapd.
+	SnapNotSupported = "Snap applications are not supported"
+	// FlatpakNotRead is the mark of an entry whose "flatpak run" has an option that gtube
+	// does not know.
+	FlatpakNotRead = "This entry runs Flatpak with an option that gtube does not know"
+)
 
 // Kind says where an App comes from.
 type Kind uint8
@@ -76,8 +82,13 @@ type App struct {
 	FieldCodes []string
 	// DesktopPath is the path of the desktop entry; empty for a program.
 	DesktopPath string
-	// Unsupported is why the application gets no launcher (NotSupported), or empty.
+	// Unsupported is why the application gets no launcher (SnapNotSupported, FlatpakNotRead),
+	// or empty.
 	Unsupported string
+	// Flatpak is the ID of the Flatpak application ("org.mozilla.firefox") when the entry runs
+	// one: Program then is flatpak itself, and Args begin with "run", its options and the
+	// application. Empty for every other application.
+	Flatpak string
 	// NoDisplay says that the entry asks not to be shown in the menu.
 	NoDisplay bool
 	// Terminal says that the application wants a terminal; always true for a program.
@@ -160,11 +171,12 @@ func Scan(ctx context.Context, dirs Dirs, locale string) ([]App, error) {
 		apps = append(apps, s.applications(ctx, f.path)...)
 	}
 
-	// A program that a listed entry runs belongs to that application. The launcher of Flatpak
-	// or Snap does not count: "flatpak" itself is still a program of PATH.
+	// A program that a listed entry runs belongs to that application. The command of Flatpak
+	// and of Snap does not count: "flatpak" itself is still a program of PATH, whatever
+	// applications it runs.
 	run := map[string]bool{}
 	for _, a := range apps {
-		if a.Unsupported == "" {
+		if a.Unsupported == "" && a.Flatpak == "" {
 			run[resolved(a.Program)] = true
 		}
 	}

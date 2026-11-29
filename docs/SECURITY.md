@@ -157,7 +157,9 @@ What gtube does not promise, besides what Tube does not:
   Tube's window and by its icon in the tray, not by the icon of the application's window.
 - **An entry runs the gtube that made it.** When gtube is moved or removed, its entries stop
   working until they are updated (`made by another gtube` in the window) or removed.
-- **Flatpak and Snap applications** get no entry.
+- **An entry of a Flatpak application** runs `gtube flatpak run <options> <application>`, with
+  the words of the application's own entry, each quoted. An entry whose `flatpak run` gtube
+  cannot read, and every Snap application, gets no entry.
 
 ## What Tube does not promise
 
@@ -176,7 +178,17 @@ What gtube does not promise, besides what Tube does not:
   route, and does not leak.
 - **What gopenvpn-conn does not support:** compression, proxies, static keys, encrypted private
   keys, challenge/response logins.
-- **Flatpak and Snap applications** are not tested.
+- **Flatpak applications** beyond what the tests show. A Flatpak application runs inside the
+  namespace, with the VPN's network and Tube's `resolv.conf` (the tests run a Flatpak application
+  of their own and check both, with Flatpak 1.18). Not promised: what the application asks a
+  portal of the desktop to do (a link opened in the browser) is done outside the VPN; a Flatpak
+  application that is already open outside Tube may take over a second start, except Firefox and
+  Thunderbird, which get a profile of Tube's own; and a script that runs `flatpak`, before
+  Flatpak was used once since the login, gives its application the machine's `resolv.conf`
+  (its lookups still go nowhere but into the tunnel). To cover Flatpak's copy of the machine's
+  `resolv.conf`, Tube makes one empty folder outside its own, `$XDG_RUNTIME_DIR/.flatpak-helper/monitor`,
+  when it runs `flatpak` and the folder is not there yet.
+- **Snap applications** do not run through Tube.
 
 ## Reporting a problem
 

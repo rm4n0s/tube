@@ -80,7 +80,7 @@ func Open(ctx context.Context, opts Options) (*Desk, error) {
 	if err != nil {
 		return nil, err
 	}
-	d.st = &state{records: records, marks: d.marksOf(records)}
+	d.st = &state{records: records, marks: d.marksOf(records, nil, false)}
 	return d, nil
 }
 
@@ -103,8 +103,14 @@ func (d *Desk) replace(st *state, newScan bool) {
 }
 
 // marksOf looks at the files that the records name: whether the program of the application and
-// the gtube of the launcher are still there.
-func (d *Desk) marksOf(records []launchers.Record) map[string]marks {
+// the gtube of the launcher are still there. The program of a Flatpak application is flatpak,
+// which stays when the application is removed: after a scan (scanned), such an application is
+// gone when the scan did not find its entry.
+func (d *Desk) marksOf(records []launchers.Record, apps []deskapps.App, scanned bool) map[string]marks {
+	found := map[appKey]bool{}
+	for _, a := range apps {
+		found[keyOf(a)] = true
+	}
 	out := map[string]marks{}
 	for _, r := range records {
 		if r.Broken != "" {
@@ -112,6 +118,9 @@ func (d *Desk) marksOf(records []launchers.Record) map[string]marks {
 		}
 		var m marks
 		if _, err := os.Stat(r.App.Program); err != nil {
+			m.appMissing = true
+		}
+		if r.App.Flatpak != "" && scanned && !found[keyOfRecord(r)] {
 			m.appMissing = true
 		}
 		if _, err := os.Stat(r.Gtube); err != nil || r.Gtube != d.opts.Gtube {
@@ -137,7 +146,7 @@ func (d *Desk) Scan(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	d.replace(&state{scanned: true, apps: apps, theme: theme, records: records, marks: d.marksOf(records)}, true)
+	d.replace(&state{scanned: true, apps: apps, theme: theme, records: records, marks: d.marksOf(records, apps, true)}, true)
 	return nil
 }
 
@@ -148,7 +157,7 @@ func (d *Desk) reload(ctx context.Context) error {
 		return err
 	}
 	old := d.current()
-	d.replace(&state{scanned: old.scanned, apps: old.apps, theme: old.theme, records: records, marks: d.marksOf(records)}, false)
+	d.replace(&state{scanned: old.scanned, apps: old.apps, theme: old.theme, records: records, marks: d.marksOf(records, old.apps, old.scanned)}, false)
 	return nil
 }
 

@@ -183,7 +183,7 @@ func (s *Store) Install(ctx context.Context, dirs deskapps.Dirs, app deskapps.Ap
 		Name:     spec.Name,
 		MenuName: spec.MenuName,
 		Created:  s.Now().UTC(),
-		App:      RecordApp{Kind: AppDesktop, ID: app.ID, Program: app.Program},
+		App:      RecordApp{Kind: AppDesktop, ID: app.ID, Program: app.Program, Flatpak: app.Flatpak},
 		Gtube:    spec.Gtube,
 		InMenu:   spec.InMenu,
 		InBin:    spec.InBin,

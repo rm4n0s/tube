@@ -36,11 +36,13 @@ func TestScanAndSnapshot(t *testing.T) {
 	want := Snapshot{
 		Scanned: true, Bin: "~/.local/bin", BinInPath: true,
 		Apps: []App{
-			{ID: "boxed.desktop", Name: "Boxed", Program: bin + "/flatpak", ProgramName: "flatpak", Unsupported: "Flatpak and Snap applications are not supported"},
+			{ID: "boxed.desktop", Name: "Boxed", Program: "/snap/bin/boxed", ProgramName: "boxed", Unsupported: "Snap applications are not supported"},
+			// A Flatpak application: its program is flatpak, and its ID of Flatpak names it.
+			{ID: "org.example.Calculator.desktop", Name: "Calculator", Program: bin + "/flatpak", ProgramName: "flatpak", Flatpak: "org.example.Calculator"},
 			{ID: "program/curl", Kind: KindProgram, Name: "curl", Program: bin + "/curl", ProgramName: "curl"},
 			{ID: "editor.desktop", Name: "Editor", Program: bin + "/nvim", ProgramName: "nvim", Terminal: true},
 			{ID: "firefox.desktop", Name: "Firefox", Program: bin + "/firefox", ProgramName: "firefox"},
-			// The program of an entry that gets no launcher is still a program of PATH.
+			// flatpak itself is still a program of PATH, whatever applications it runs.
 			{ID: "program/flatpak", Kind: KindProgram, Name: "flatpak", Program: bin + "/flatpak", ProgramName: "flatpak"},
 			{ID: "hidden.desktop", Name: "Hidden Settings", Program: bin + "/settings-daemon", ProgramName: "settings-daemon", Hidden: true},
 		},
@@ -73,9 +75,9 @@ func TestSearch(t *testing.T) {
 		hidden bool
 		want   []string
 	}{
-		{"everything: the menu first, then the programs", "", FilterAll, false, []string{"Boxed", "Editor", "Firefox", "curl", "flatpak"}},
-		{"with the hidden ones", "", FilterAll, true, []string{"Boxed", "Editor", "Firefox", "Hidden Settings", "curl", "flatpak"}},
-		{"the applications of the menu", "", FilterMenu, false, []string{"Boxed", "Editor", "Firefox"}},
+		{"everything: the menu first, then the programs", "", FilterAll, false, []string{"Boxed", "Calculator", "Editor", "Firefox", "curl", "flatpak"}},
+		{"with the hidden ones", "", FilterAll, true, []string{"Boxed", "Calculator", "Editor", "Firefox", "Hidden Settings", "curl", "flatpak"}},
+		{"the applications of the menu", "", FilterMenu, false, []string{"Boxed", "Calculator", "Editor", "Firefox"}},
 		{"the programs", "", FilterPrograms, false, []string{"curl", "flatpak"}},
 		{"by name, without case", "FIRE", FilterAll, false, []string{"Firefox"}},
 		{"by the program's name", "nvim", FilterAll, false, []string{"Editor"}},
@@ -157,7 +159,7 @@ func TestInstallUpdateAndRemove(t *testing.T) {
 
 	// A scan does not take the launcher for an application.
 	d.scan(t)
-	if got := names(d.desk.Search("", FilterAll, true)); !reflect.DeepEqual(got, []string{"Boxed", "Editor", "Firefox", "Hidden Settings", "curl", "flatpak"}) {
+	if got := names(d.desk.Search("", FilterAll, true)); !reflect.DeepEqual(got, []string{"Boxed", "Calculator", "Editor", "Firefox", "Hidden Settings", "curl", "flatpak"}) {
 		t.Errorf("the applications after a scan with a launcher: %q", got)
 	}
 
@@ -231,7 +233,7 @@ func TestInstallRefusals(t *testing.T) {
 		{"a name that is no launcher name", "program/curl", both("Tube Curl", "curl"), "Desk.Install->CheckName.LauncherNameInvalid"},
 		{"a menu name of two lines", "program/curl", both("tube-curl", "a\nb"), "Desk.Install->CheckMenuName.LauncherMenuNameInvalid"},
 		{"nowhere", "program/curl", Spec{Name: "tube-curl", MenuName: "curl"}, "Desk.Install->Store.Install.LauncherNowhere"},
-		{"a Flatpak application", "boxed.desktop", both("tube-boxed", "Boxed"), "Desk.Install->Store.Install.LauncherUnsupported"},
+		{"an application of Snap", "boxed.desktop", both("tube-boxed", "Boxed"), "Desk.Install->Store.Install.LauncherUnsupported"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -441,30 +443,48 @@ func TestProgramIcon(t *testing.T) {
 	firefox := d.path("usr", "bin", "firefox")
 	icons := []string{"home", "ada", ".local", "share", "icons", "hicolor", "scalable", "apps"}
 
+	d.install(t, "org.example.Calculator.desktop", "tube-calculator", "Calculator (Tube)")
+	flatpak := d.path("usr", "bin", "flatpak")
+
 	// gtube that runs an application opens a desk of its own: it reads the records of Open.
 	dk := d.open(t, "")
 	tests := []struct {
 		name    string
 		program string
+		args    []string
 		want    bool
+		// letter is the letter of the launcher's icon, for an application without an icon.
+		letter string
 	}{
-		{"the program of two launchers", firefox, true},
-		{"the same path, not clean", d.path("usr", "bin") + "/./firefox", true},
-		{"a launcher that is only in the bin folder", d.path("usr", "bin", "curl"), false},
-		{"a program without a launcher", d.path("usr", "bin", "nvim"), false},
-		{"nothing", "", false},
+		{"the program of two launchers", firefox, nil, true, ""},
+		{"the same path, not clean", d.path("usr", "bin") + "/./firefox", nil, true, ""},
+		{"a launcher that is only in the bin folder", d.path("usr", "bin", "curl"), nil, false, ""},
+		{"a program without a launcher", d.path("usr", "bin", "nvim"), nil, false, ""},
+		{"nothing", "", nil, false, ""},
+		// flatpak is the program of every Flatpak application: its arguments say which.
+		{"a Flatpak application with a launcher", flatpak, []string{"run", "--branch=stable", "--command=calc", "org.example.Calculator", "1+1"}, true, "C"},
+		{"the same application, run in another way", flatpak, []string{"run", "org.example.Calculator//stable"}, true, "C"},
+		{"another Flatpak application", flatpak, []string{"run", "org.example.Other"}, false, ""},
+		{"a flatpak run that cannot be read", flatpak, []string{"run", "--tomorrow", "org.example.Calculator"}, false, ""},
+		{"flatpak that runs no application", flatpak, []string{"list"}, false, ""},
+		{"flatpak alone", flatpak, nil, false, ""},
+		{"a program that is given the arguments of flatpak", firefox, []string{"run", "org.example.Calculator"}, true, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			icon, err := dk.ProgramIcon(ctx, tt.program)
+			icon, err := dk.ProgramIcon(ctx, tt.program, tt.args)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if icon.Found() != tt.want {
-				t.Fatalf("ProgramIcon(%s) found %v, want %v", tt.program, icon.Found(), tt.want)
+				t.Fatalf("ProgramIcon(%s, %q) found %v, want %v", tt.program, tt.args, icon.Found(), tt.want)
 			}
 			if tt.want && !bytes.Contains(icon.SVG, []byte("tube-badge-sky")) {
 				t.Error("the icon has no badge of Tube: it is not the launcher's")
+			}
+			// The launcher of the Flatpak application has a letter; Firefox's has its icon.
+			if tt.want && (tt.letter != "") != bytes.Contains(icon.SVG, []byte("tube-letter-")) {
+				t.Errorf("the icon is of another launcher (a letter icon: %v)", tt.letter == "")
 			}
 		})
 	}
@@ -473,13 +493,13 @@ func TestProgramIcon(t *testing.T) {
 	if err := os.Remove(d.path(append(icons, "tube-browser.svg")...)); err != nil {
 		t.Fatal(err)
 	}
-	if icon, err := dk.ProgramIcon(ctx, firefox); err != nil || !icon.Found() {
+	if icon, err := dk.ProgramIcon(ctx, firefox, nil); err != nil || !icon.Found() {
 		t.Errorf("ProgramIcon without the first launcher's icon = %d bytes, %v; want the second's", len(icon.SVG), err)
 	}
 	if err := os.Remove(d.path(append(icons, "tube-firefox.svg")...)); err != nil {
 		t.Fatal(err)
 	}
-	if icon, err := dk.ProgramIcon(ctx, firefox); err != nil || icon.Found() {
+	if icon, err := dk.ProgramIcon(ctx, firefox, nil); err != nil || icon.Found() {
 		t.Errorf("ProgramIcon without any icon = %d bytes, %v; want none", len(icon.SVG), err)
 	}
 }
@@ -493,6 +513,8 @@ func TestDefaults(t *testing.T) {
 		{"firefox.desktop", "tube-firefox", "Firefox (Tube)"},
 		{"program/curl", "tube-curl", "curl (Tube)"},
 		{"hidden.desktop", "tube-settings-daemon", "Hidden Settings (Tube)"},
+		// A Flatpak application is named by its own ID, not by flatpak.
+		{"org.example.Calculator.desktop", "tube-calculator", "Calculator (Tube)"},
 		{"none.desktop", "", ""},
 	}
 	for _, tt := range tests {
@@ -523,7 +545,7 @@ func TestOpenAndScanErrors(t *testing.T) {
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
 	errtest.Route(t, d.desk.Scan(cancelled), "Desk.Scan->Scan.ScanCancelled")
-	if got := d.desk.Snapshot(); !got.Scanned || len(got.Apps) != 6 {
+	if got := d.desk.Snapshot(); !got.Scanned || len(got.Apps) != 7 {
 		t.Errorf("the snapshot after a scan that failed: %+v", got)
 	}
 
@@ -552,7 +574,7 @@ func TestOpenTakesTheEnvironmentOfTheProcess(t *testing.T) {
 	if err := dk.Scan(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if got := dk.Snapshot(); len(got.Apps) != 6 || got.Bin != "~/.local/bin" {
+	if got := dk.Snapshot(); len(got.Apps) != 7 || got.Bin != "~/.local/bin" {
 		t.Errorf("the snapshot: %+v", got)
 	}
 }
@@ -613,7 +635,7 @@ func TestTheDeskIsSafeForSeveralGoroutines(t *testing.T) {
 	}
 	close(done)
 	wg.Wait()
-	if got := d.desk.Snapshot(); len(got.Launchers) != 0 || len(got.Apps) != 6 {
+	if got := d.desk.Snapshot(); len(got.Launchers) != 0 || len(got.Apps) != 7 {
 		t.Errorf("the snapshot at the end: %+v", got)
 	}
 }
@@ -647,6 +669,75 @@ func TestOpenStartsTheApplicationThroughGtube(t *testing.T) {
 	}
 }
 
+// A Flatpak application is opened as its launcher runs it: flatpak, "run", the options and the
+// application, without the marks of file forwarding.
+func TestOpenStartsAFlatpakApplication(t *testing.T) {
+	d := newDesktop(t)
+	out := d.path("gtube-was-run")
+	fake := d.file(t, 0o755, "#!/bin/sh\nprintf '%s\\n' \"$@\" > '"+out+".tmp' && mv '"+out+".tmp' '"+out+"'\n", "fake", "gtube")
+	d.desk = d.open(t, fake)
+	d.scan(t)
+	if err := d.desk.Open(context.Background(), "org.example.Calculator.desktop"); err != nil {
+		t.Fatal(err)
+	}
+	want := "--\n" + d.path("usr", "bin", "flatpak") + "\nrun\n--branch=stable\n--command=calc\norg.example.Calculator\n"
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		data, err := os.ReadFile(out)
+		if err == nil {
+			if string(data) != want {
+				t.Errorf("gtube was run with:\n%s\nwant\n%s", data, want)
+			}
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("gtube was not run: %v", err)
+		}
+	}
+}
+
+// A launcher of a Flatpak application: its program runs flatpak with the application, its
+// record names the application, and it is "application not found" when a scan no longer finds
+// the application's entry, although flatpak itself is still there.
+func TestLauncherOfAFlatpakApplication(t *testing.T) {
+	d := newDesktop(t)
+	d.scan(t)
+	d.install(t, "org.example.Calculator.desktop", "tube-calculator", "Calculator (Tube)")
+	flatpak := d.path("usr", "bin", "flatpak")
+	script, err := os.ReadFile(d.path("home", "ada", ".local", "bin", "tube-calculator"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "exec '" + d.gtube() + "' -- '" + flatpak + "' 'run' '--branch=stable' '--command=calc' 'org.example.Calculator' \"$@\"\n"; !strings.HasSuffix(string(script), want) {
+		t.Errorf("the launcher's program is:\n%s\nwant it to end with\n%s", script, want)
+	}
+	want := Launcher{
+		Name: "tube-calculator", MenuName: "Calculator (Tube)", AppID: "org.example.Calculator.desktop", Program: flatpak,
+		Flatpak: "org.example.Calculator", InMenu: true, InBin: true,
+	}
+	if got := d.desk.Snapshot().Launchers; len(got) != 1 || got[0] != want {
+		t.Errorf("the launcher = %+v, want %+v", got, want)
+	}
+	// A desk that has not scanned yet does not know which applications there are.
+	if got := d.open(t, d.gtube()).Snapshot().Launchers; len(got) != 1 || got[0].AppMissing {
+		t.Errorf("before a scan the launcher = %+v", got)
+	}
+
+	// The application is removed from Flatpak: its entry is gone, flatpak is not.
+	if err := os.Remove(d.path("usr", "share", "applications", "org.example.Calculator.desktop")); err != nil {
+		t.Fatal(err)
+	}
+	d.scan(t)
+	want.AppID, want.AppMissing = "", true
+	if got := d.desk.Snapshot().Launchers; len(got) != 1 || got[0] != want {
+		t.Errorf("after the application was removed the launcher = %+v, want %+v", got, want)
+	}
+	// It stays so after a launcher was installed or removed, which reads the records again.
+	d.install(t, "firefox.desktop", "tube-firefox", "Firefox (Tube)")
+	if got := d.desk.Snapshot().Launchers; len(got) != 2 || got[0] != want {
+		t.Errorf("after another launcher was installed: %+v", got)
+	}
+}
+
 func TestOpenErrors(t *testing.T) {
 	d := newDesktop(t)
 	d.scan(t)
@@ -660,7 +751,7 @@ func TestOpenErrors(t *testing.T) {
 		route string
 	}{
 		{"an application that is not in the list", d.desk, context.Background(), "none.desktop", "Desk.Open->state.app.DeskAppNotFound"},
-		{"a Flatpak application", d.desk, context.Background(), "boxed.desktop", "Desk.Open.DeskAppUnsupported"},
+		{"an application of Snap", d.desk, context.Background(), "boxed.desktop", "Desk.Open.DeskAppUnsupported"},
 		{"a context that has ended", d.desk, cancelled, "firefox.desktop", "Desk.Open.DeskOpenCancelled"},
 		{"a gtube that is not there", d.open(t, d.path("nowhere", "gtube")), context.Background(), "firefox.desktop", "Desk.Open.DeskOpenFailed"},
 	}

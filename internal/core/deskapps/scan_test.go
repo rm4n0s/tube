@@ -21,7 +21,7 @@ func TestScanListsTheApplications(t *testing.T) {
 	got := ids(apps)
 	want := []string{
 		"Alpha.desktop", "alpha-two.desktop", "actions.desktop", "dup", "dupalias", "env-options.desktop", "env.desktop",
-		"flatpak", "flatpak.desktop", "full.desktop", "hidden-value.desktop", "kde-foo.desktop", "localized.desktop",
+		"flatpak", "flatpak-odd.desktop", "flatpak.desktop", "full.desktop", "hidden-value.desktop", "kde-foo.desktop", "localized.desktop",
 		"myscript", "no-name.desktop", "nodisplay.desktop", "notify-false.desktop", "plainbin", "runbin.desktop",
 		"shadowed.desktop", "snap.desktop", "snapd.desktop", "sysapp.desktop", "tryexec-ok.desktop",
 	}
@@ -118,17 +118,24 @@ func TestScanDesktopEntries(t *testing.T) {
 			Name: "Env Options", Program: prog, Args: []string{"--flag"}, FieldCodes: []string{"%f"},
 			DesktopPath: s.path("user/applications/env-options.desktop"),
 		}},
+		// A Flatpak application: flatpak is its program, and its arguments are "run", the
+		// options and the application, without --file-forwarding and its marks.
 		{"flatpak.desktop", App{
-			Name: "Flat App", Program: s.path("bin2/flatpak"), Unsupported: NotSupported,
-			Args:       []string{"run", "--branch=stable", "--arch=x86_64", "org.example.Flat", "@@u", "@@"},
+			Name: "Flat App", Program: s.path("bin2/flatpak"), Flatpak: "org.example.Flat", Icon: "org.example.Flat",
+			Args:       []string{"run", "--branch=stable", "--arch=x86_64", "--command=flat", "org.example.Flat"},
 			FieldCodes: []string{"%U"}, DesktopPath: s.path("user/applications/flatpak.desktop"),
 		}},
+		{"flatpak-odd.desktop", App{
+			Name: "Flat Odd", Program: s.path("bin2/flatpak"), Unsupported: FlatpakNotRead,
+			Args:       []string{"run", "--an-option-of-tomorrow", "org.example.Odd"},
+			FieldCodes: []string{"%U"}, DesktopPath: s.path("user/applications/flatpak-odd.desktop"),
+		}},
 		{"snap.desktop", App{
-			Name: "Snap Browser", Program: "/snap/bin/snapbrowser", Unsupported: NotSupported, FieldCodes: []string{"%u"},
+			Name: "Snap Browser", Program: "/snap/bin/snapbrowser", Unsupported: SnapNotSupported, FieldCodes: []string{"%u"},
 			DesktopPath: s.path("user/applications/snap.desktop"),
 		}},
 		{"snapd.desktop", App{
-			Name: "Snapd Thing", Program: "/var/lib/snapd/snap/bin/thing", Unsupported: NotSupported,
+			Name: "Snapd Thing", Program: "/var/lib/snapd/snap/bin/thing", Unsupported: SnapNotSupported,
 			DesktopPath: s.path("user/applications/snapd.desktop"),
 		}},
 		// Hidden=maybe, NoDisplay=yes and Terminal=1 are not booleans: they count as false.
@@ -213,6 +220,24 @@ func TestScanActions(t *testing.T) {
 	}
 }
 
+func TestScanActionsOfAFlatpakApplication(t *testing.T) {
+	s, apps := scanFake(t, "")
+	a := byID(t, apps, "flatpak.desktop")
+	bin := s.path("bin2/flatpak")
+	// The same application with the same command is the same program, and its arguments are
+	// the application's alone; another command, another application and another command of
+	// flatpak are not.
+	want := []Action{
+		{ID: "window", Name: "New Window", Program: bin, Args: []string{"--new-window"}, FieldCodes: []string{"%U"}, SameProgram: true},
+		{ID: "shell", Name: "A Shell", Program: bin, Args: []string{"run", "--command=sh", "org.example.Flat"}},
+		{ID: "other", Name: "Another Application", Program: bin, Args: []string{"run", "--command=flat", "org.example.Other", "--x"}},
+		{ID: "plain", Name: "Not A Run", Program: bin, Args: []string{"list"}},
+	}
+	if !reflect.DeepEqual(a.Actions, want) {
+		t.Errorf("actions:\n got %+v\nwant %+v", a.Actions, want)
+	}
+}
+
 func TestScanPrograms(t *testing.T) {
 	s, apps := scanFake(t, "")
 	tests := []struct {
@@ -222,7 +247,7 @@ func TestScanPrograms(t *testing.T) {
 		{"dup", "bin1/dup"}, // the first folder of PATH wins
 		{"dupalias", "bin3/dupalias"},
 		{"plainbin", "bin3/plainbin"},
-		{"flatpak", "bin2/flatpak"}, // the entry that runs it gets no launcher, so the program stays
+		{"flatpak", "bin2/flatpak"}, // the entries that run applications with it are not the program itself
 		{"myscript", "home/.local/bin/myscript"},
 	}
 	for _, tt := range tests {

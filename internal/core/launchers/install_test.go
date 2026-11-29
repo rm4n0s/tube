@@ -142,6 +142,23 @@ func TestInstallAProgramOfPath(t *testing.T) {
 	}
 }
 
+// A launcher of a Flatpak application runs flatpak with the application, and its record names
+// the application of Flatpak.
+func TestInstallAFlatpakApplication(t *testing.T) {
+	d := newDesktop(t)
+	rec := d.install(t, flatFirefox, spec("tube-firefox", "Firefox (Tube)"))
+	want := RecordApp{Kind: AppDesktop, ID: "org.mozilla.firefox.desktop", Program: "/usr/bin/flatpak", Flatpak: "org.mozilla.firefox"}
+	if rec.App != want {
+		t.Errorf("the application of the record: %+v, want %+v", rec.App, want)
+	}
+	golden(t, "flatpak-firefox.sh.golden", []byte(read(t, d.bin("tube-firefox"))))
+	// The record is read back as it was written.
+	list, err := d.store.List(context.Background())
+	if err != nil || len(list) != 1 || list[0].App != want {
+		t.Errorf("List = %+v, %v", list, err)
+	}
+}
+
 // A folder of the desktop that exists keeps its mode, whatever it is (docs/SPEC.md §5).
 func TestInstallDoesNotChangeAFolderThatExists(t *testing.T) {
 	d := newDesktop(t)
@@ -302,8 +319,8 @@ func TestInstallAgainIsAnUpdate(t *testing.T) {
 }
 
 func TestInstallRefuses(t *testing.T) {
-	flatpak := firefox
-	flatpak.Unsupported = deskapps.NotSupported
+	snap := firefox
+	snap.Unsupported = deskapps.SnapNotSupported
 	relative := firefox
 	relative.Program = "firefox"
 	hostile := firefox
@@ -319,7 +336,7 @@ func TestInstallRefuses(t *testing.T) {
 	}{
 		{"a name that is no launcher name", firefox, func(s *Spec) { s.Name = "../evil" }, nil, "Store.Install->CheckName.LauncherNameInvalid"},
 		{"a menu name that is none", firefox, func(s *Spec) { s.MenuName = "" }, nil, "Store.Install->CheckMenuName.LauncherMenuNameInvalid"},
-		{"a Flatpak application", flatpak, func(*Spec) {}, nil, "Store.Install.LauncherUnsupported"},
+		{"an application of Snap", snap, func(*Spec) {}, nil, "Store.Install.LauncherUnsupported"},
 		{"neither in the menu nor in the folder of programs", firefox, func(s *Spec) { s.InMenu, s.InBin = false, false }, nil, "Store.Install.LauncherNowhere"},
 		{"a path of gtube that is not absolute", firefox, func(s *Spec) { s.Gtube = "gtube" }, nil, "Store.Install.LauncherPathInvalid"},
 		{"a program that is not absolute", relative, func(*Spec) {}, nil, "Store.Install.LauncherPathInvalid"},

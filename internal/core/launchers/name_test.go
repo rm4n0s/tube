@@ -67,6 +67,22 @@ func TestDefaultName(t *testing.T) {
 			}
 		})
 	}
+	// A Flatpak application is named by the last part of its ID, not by flatpak.
+	flatpaks := []struct{ id, want string }{
+		{"org.mozilla.firefox", "tube-firefox"},
+		{"org.gnome.Calculator", "tube-calculator"},
+		{"io.gitlab.librewolf-community", "tube-librewolf-community"},
+		{"org.kde.kdenlive_2", "tube-kdenlive-2"},
+	}
+	for _, tt := range flatpaks {
+		got := DefaultName(deskapps.App{ProgramName: "flatpak", Flatpak: tt.id}, nil)
+		if got != tt.want || CheckName(got) != nil {
+			t.Errorf("DefaultName of the Flatpak application %s = %q, want %q", tt.id, got, tt.want)
+		}
+	}
+	if got := DefaultName(deskapps.App{ProgramName: "flatpak", Flatpak: "org.mozilla.firefox"}, func(n string) bool { return n == "tube-firefox" }); got != "tube-firefox-2" {
+		t.Errorf("DefaultName of a Flatpak application whose name is taken = %q", got)
+	}
 	if got := DefaultName(deskapps.App{ProgramName: "firefox"}, nil); got != "tube-firefox" {
 		t.Errorf("without a function: %q", got)
 	}

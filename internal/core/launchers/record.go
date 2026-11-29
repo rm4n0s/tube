@@ -80,8 +80,11 @@ type RecordApp struct {
 	Kind string `json:"kind"`
 	// ID is the desktop file ID, or the name of the program.
 	ID string `json:"id"`
-	// Program is the absolute path of the application's program.
+	// Program is the absolute path of the application's program; for a Flatpak application,
+	// of flatpak.
 	Program string `json:"program"`
+	// Flatpak is the ID of the Flatpak application, when the launcher runs one.
+	Flatpak string `json:"flatpak,omitempty"`
 }
 
 // RecordFile is one file of a launcher.

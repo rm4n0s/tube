@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/rm4n0s/tube/internal/core/flatpak"
 )
 
 // The folders of the programs that snapd makes (docs/SPEC.md §21.2).
@@ -27,13 +29,28 @@ type command struct {
 	args []string
 	// codes is the first of fileCodes among the words, or nothing.
 	codes []string
-	// unsupported is NotSupported for a program of Flatpak or Snap, else empty.
-	unsupported bool
+	// unsupported is why the Exec gets no launcher (SnapNotSupported, FlatpakNotRead), else
+	// empty.
+	unsupported string
+	// flatpak is the ID of the Flatpak application that the Exec runs with "flatpak run", else
+	// empty. args then are "run", the options of it and the application, and after them own.
+	flatpak string
+	// flatpakCommand is the command of the Flatpak application that the Exec names
+	// (--command), or empty for the application's own.
+	flatpakCommand string
+	// own are the arguments that a Flatpak application itself gets.
+	own []string
 }
 
 // resolveCommand finds the program of an Exec value that was split into words (docs/SPEC.md
 // §21.2): it passes over "env" with its options and assignments, then finds the program. ok is
 // false when the Exec has no program that can be used.
+//
+// An Exec that is a "flatpak run" names a Flatpak application: its arguments lose
+// --file-forwarding and the marks of it ("@@", "@@u"), because a launcher gives what it is
+// started with as plain arguments, after the fixed ones. A "flatpak run" that package flatpak
+// cannot read (an option that it does not know) is not supported: where its application is
+// cannot be told.
 func resolveCommand(words []string, dirs Dirs) (cmd command, ok bool) {
 	for len(words) > 0 && filepath.Base(words[0]) == "env" {
 		if words, ok = skipEnv(words[1:]); !ok {
@@ -60,7 +77,19 @@ func resolveCommand(words []string, dirs Dirs) (cmd command, ok bool) {
 			cmd.args = append(cmd.args, word)
 		}
 	}
-	cmd.unsupported = (filepath.Base(name) == "flatpak" && slices.Contains(rest, "run")) || underSnap(program)
+	switch argv := append([]string{program}, cmd.args...); {
+	case underSnap(program):
+		cmd.unsupported = SnapNotSupported
+	case flatpak.RunIndex(argv) >= 0:
+		run, ok := flatpak.ParseRun(argv)
+		if !ok {
+			cmd.unsupported = FlatpakNotRead
+			break
+		}
+		run = run.WithoutForwarding()
+		cmd.args, cmd.own, cmd.flatpak = run.Argv()[1:], run.Args, run.ID()
+		cmd.flatpakCommand, _ = run.Value("command")
+	}
 	return cmd, true
 }
 

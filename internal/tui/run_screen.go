@@ -85,7 +85,7 @@ func (m Model) started(msg startedMsg) (Model, tea.Cmd) {
 	m.page = pageRun
 	name := ""
 	if len(m.snap.Target) > 0 {
-		name = m.snap.Target[0]
+		name = app.TargetName(m.snap.Target)
 	}
 	// Until the first run state comes, the application runs.
 	m.run = &runScreen{follow: true, state: app.RunState{Started: true, AppRunning: true, AppName: name}}

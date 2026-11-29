@@ -111,7 +111,7 @@ func (p *ProfilesPage) buttons() m.Widget {
 	gap := m.NewSizedBox(nil, m.SizedBoxOpts{Width: m.Some(12.0)})
 	var row []m.Widget
 	if len(p.snap.Target) > 0 {
-		row = append(row, m.NewFilledButtonIcon(on(usable, p.actions.Open), m.NewText("Connect and run "+p.snap.Target[0]),
+		row = append(row, m.NewFilledButtonIcon(on(usable, p.actions.Open), m.NewText("Connect and run "+app.TargetName(p.snap.Target)),
 			m.FilledButtonIconOpts{Key: m.NewValueKey(keyProfilesConnect), Icon: m.NewIcon(m.Icons.PlayArrow())}), gap)
 	}
 	row = append(row,

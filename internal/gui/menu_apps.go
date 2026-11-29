@@ -252,7 +252,7 @@ func (r *AppRow) Build(bc m.BuildContext) m.Widget {
 	return m.NewListTile(m.ListTileOpts{
 		Leading:  leading,
 		Title:    one(a.Name, nil),
-		Subtitle: one(a.ProgramName, small.CopyWith(m.TextStyleCopy{Color: m.Some(colors.Dim)})),
+		Subtitle: one(runs(a.ProgramName, a.Flatpak), small.CopyWith(m.TextStyleCopy{Color: m.Some(colors.Dim)})),
 		Trailing: trailing,
 		Selected: r.selected, SelectedTileColor: m.Some(theme.ColorScheme.SecondaryContainer()),
 		OnTap: r.onTap,

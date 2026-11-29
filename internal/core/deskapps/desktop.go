@@ -126,9 +126,7 @@ func (s *scan) loadDesktop(ctx context.Context, path, id string) (app App, ok bo
 	if icon := main.String("Icon"); plain(icon) {
 		app.Icon = icon
 	}
-	if cmd.unsupported {
-		app.Unsupported = NotSupported
-	}
+	app.Unsupported, app.Flatpak = cmd.unsupported, cmd.flatpak
 	if notify, err := main.Bool("StartupNotify"); err == nil && main.Has("StartupNotify") {
 		app.StartupNotify, app.HasStartupNotify = notify, true
 	}
@@ -139,14 +137,17 @@ func (s *scan) loadDesktop(ctx context.Context, path, id string) (app App, ok bo
 		if len(app.Actions) == maxActions {
 			break
 		}
-		app.Actions = append(app.Actions, s.loadAction(g, app.Program))
+		app.Actions = append(app.Actions, s.loadAction(g, cmd))
 	}
 	return app, true
 }
 
-// loadAction reads a [Desktop Action] group. An action whose Exec is missing or has no program
-// that can be used is kept without a program, and SameProgram is false.
-func (s *scan) loadAction(g *desktopentry.Group, program string) Action {
+// loadAction reads a [Desktop Action] group of the application whose Exec is main. An action
+// whose Exec is missing or has no program that can be used is kept without a program, and
+// SameProgram is false. An action of a Flatpak application runs the same program when it runs
+// the same application of Flatpak with the same command; its Args then are the arguments of the
+// application alone, since the application's own Args have "flatpak run" already.
+func (s *scan) loadAction(g *desktopentry.Group, main command) Action {
 	id, _ := g.ActionID()
 	act := Action{ID: sanitize.Display(id, maxName), Name: sanitize.Display(g.LocaleString("Name", s.locale), maxName)}
 	words, err := desktopentry.SplitExec(g.String("Exec"))
@@ -158,7 +159,13 @@ func (s *scan) loadAction(g *desktopentry.Group, program string) Action {
 		return act
 	}
 	act.Program, act.Args, act.FieldCodes = cmd.program, cmd.args, cmd.codes
-	act.SameProgram = resolved(cmd.program) == resolved(program)
+	act.SameProgram = resolved(cmd.program) == resolved(main.program) && main.unsupported == "" && cmd.unsupported == ""
+	if main.flatpak != "" || cmd.flatpak != "" {
+		act.SameProgram = act.SameProgram && cmd.flatpak == main.flatpak && cmd.flatpakCommand == main.flatpakCommand
+		if act.SameProgram {
+			act.Args = cmd.own
+		}
+	}
 	return act
 }
 

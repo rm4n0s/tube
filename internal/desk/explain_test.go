@@ -55,8 +55,8 @@ func TestExplain(t *testing.T) {
 			"Put the launcher in the application menu, in the bin folder, or in both. (LauncherNowhere)",
 		},
 		{
-			"an application that gets none", tagged(launchers.TagLauncherUnsupported, "x", map[string]any{"reason": "Flatpak and Snap applications are not supported"}),
-			"This application gets no launcher: Flatpak and Snap applications are not supported. (LauncherUnsupported)",
+			"an application that gets none", tagged(launchers.TagLauncherUnsupported, "x", map[string]any{"reason": "Snap applications are not supported"}),
+			"This application gets no launcher: Snap applications are not supported. (LauncherUnsupported)",
 		},
 		{"an application that gets none, without a reason", tagged(launchers.TagLauncherUnsupported, "x", nil), "This application gets no launcher. (LauncherUnsupported)"},
 		{
@@ -124,7 +124,7 @@ func TestExplainOfTheDesksErrors(t *testing.T) {
 		{"a file of someone else", d.desk.Install(ctx, "program/curl", both("tube-curl")), `"` + theirs + `" is already there and gtube did not make it. Choose another launcher name. (LauncherFileExists)`},
 		{"a name that is taken", d.desk.Install(ctx, "program/curl", both("tube-firefox")), `Another launcher is already called "tube-firefox". Choose another launcher name. (LauncherNameTaken)`},
 		{"an application that is gone", d.desk.Install(ctx, "gone.desktop", both("tube-gone")), "The application is no longer in the list. Press Refresh. (DeskAppNotFound)"},
-		{"a Flatpak application", d.desk.Install(ctx, "boxed.desktop", both("tube-boxed")), "This application gets no launcher: Flatpak and Snap applications are not supported. (LauncherUnsupported)"},
+		{"an application of Snap", d.desk.Install(ctx, "boxed.desktop", both("tube-boxed")), "This application gets no launcher: Snap applications are not supported. (LauncherUnsupported)"},
 		{"a launcher that is gone", notFound, `There is no launcher called "tube-none". (LauncherNotFound)`},
 	}
 	for _, tt := range tests {

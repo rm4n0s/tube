@@ -333,3 +333,20 @@ soft install github.com/rm4n0s/tube
 Then open the menu of the desktop and start `Tube`.
 
 Expected: the menu has `Tube` (gtube, with Tube's logo) and `Tube (terminal)` (the terminal UI); `Tube` opens gtube's window with the tabs `Apps`, `In the menu` and `Profiles`; the task bar shows that window under the entry `Tube`, with its logo (the window's application ID, `io.github.rm4n0s.gtube`, is the entry's). A launcher that is installed from that window (step 10.6) runs the gtube that Soft installed.
+
+## Flatpak applications (a change outside the steps, 2026-11-30)
+
+You asked that Tube work with Flatpak applications. The tests run a Flatpak application of their own (a small program, with Flatpak 1.18) through Tube and through a real OpenVPN server; only your desktop shows a real one. With the branch `feat/flatpak` built, a profile of a real provider, and a Flatpak application that you have (`flatpak list --app` shows the IDs; a browser is best):
+
+```sh
+go build -o tube ./cmd/tube && go build -o gtube ./cmd/gtube
+./gtube
+```
+
+1. In the list, find a Flatpak application: it has `Flatpak: <its ID>` under its name, and no `not supported`. Select it, press `Install`, and start `<Application> (Tube)` from the menu of the desktop. Select the VPN.
+2. In the application, open a page that shows your address (for a browser), or do what needs the network.
+3. Press `Stop` in gtube's window (or close the application), then run `flatpak ps`.
+4. If you have Firefox as a Flatpak: start your normal Flatpak Firefox first, leave it open, then run `./tube flatpak run org.mozilla.firefox` (or `org.mozilla.Firefox`, as `flatpak list --app` names it), connect, and open a page that shows your address.
+5. Remove the entry again in `./gtube` (`In the menu`, `Remove`).
+
+Expected: (1) the entry has the application's icon with Tube's logo, and gtube's window opens with `Tube: <the ID>`; the application starts after `Connect`. (2) The page shows the address of the VPN, and names are found. (3) The application's window closes, gtube ends, and `flatpak ps` no longer lists the application. (4) A second Firefox window opens that is not your normal one (no bookmarks, no history), the Status tab says `firefox runs on a profile of its own, which Tube keeps`, and the page shows the address of the VPN, while the same page in your normal Firefox shows your own. (5) The entry is gone from the menu.

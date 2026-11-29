@@ -433,7 +433,7 @@ func what(target []string) string {
 	if len(target) == 0 {
 		return "Profiles"
 	}
-	return "Select a VPN for " + target[0]
+	return "Select a VPN for " + app.TargetName(target)
 }
 
 // Build builds the frame and the page of the moment.

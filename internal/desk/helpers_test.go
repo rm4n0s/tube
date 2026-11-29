@@ -48,10 +48,18 @@ Name=Hidden Settings
 Exec=settings-daemon
 NoDisplay=true
 `
-	flatpakEntry = `[Desktop Entry]
+	// An application of Snap: it gets no launcher.
+	snapEntry = `[Desktop Entry]
 Type=Application
 Name=Boxed
-Exec=flatpak run org.example.Boxed
+Exec=/snap/bin/boxed
+`
+	// A Flatpak application, as Flatpak exports its entry.
+	flatpakEntry = `[Desktop Entry]
+Type=Application
+Name=Calculator
+Exec=flatpak run --branch=stable --command=calc --file-forwarding org.example.Calculator @@u %U @@
+X-Flatpak=org.example.Calculator
 `
 	indexTheme = `[Icon Theme]
 Name=Hicolor
@@ -118,8 +126,9 @@ func (d *desktop) open(t *testing.T, gtube string) *Desk {
 	return dk
 }
 
-// newDesktop makes a desktop with four applications of the menu (Firefox with an icon, an
-// editor that wants a terminal, a hidden one, a Flatpak one) and the programs that they run,
+// newDesktop makes a desktop with five applications of the menu (Firefox with an icon, an
+// editor that wants a terminal, a hidden one, one of Snap, a Flatpak one) and the programs that
+// they run,
 // curl, tube and gtube in a folder of PATH, and opens a desk over it. Nothing was scanned yet.
 func newDesktop(t *testing.T) *desktop {
 	t.Helper()
@@ -140,7 +149,8 @@ func newDesktop(t *testing.T) *desktop {
 	d.file(t, 0o644, firefoxEntry, "usr", "share", "applications", "firefox.desktop")
 	d.file(t, 0o644, editorEntry, "usr", "share", "applications", "editor.desktop")
 	d.file(t, 0o644, hiddenEntry, "usr", "share", "applications", "hidden.desktop")
-	d.file(t, 0o644, flatpakEntry, "usr", "share", "applications", "boxed.desktop")
+	d.file(t, 0o644, snapEntry, "usr", "share", "applications", "boxed.desktop")
+	d.file(t, 0o644, flatpakEntry, "usr", "share", "applications", "org.example.Calculator.desktop")
 	d.file(t, 0o644, indexTheme, "usr", "share", "icons", "hicolor", "index.theme")
 	d.file(t, 0o644, firefoxIcon, "usr", "share", "icons", "hicolor", "scalable", "apps", "firefox.svg")
 	for _, program := range []string{"firefox", "nvim", "settings-daemon", "flatpak", "curl", "tube", "gtube"} {

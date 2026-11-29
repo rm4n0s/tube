@@ -231,6 +231,50 @@ What this means for you:
 Tube cannot know this for every other program. When you are not sure, quit the program
 everywhere before you start it with Tube.
 
+## Flatpak applications
+
+A Flatpak application runs through Tube as it runs without it, with `flatpak run`:
+
+```
+tube flatpak run org.mozilla.firefox
+gtube flatpak run org.gnome.Calculator
+```
+
+`flatpak list --app` shows the IDs of the applications that you have. In gtube's window the
+Flatpak applications of the menu are in the list as the others are, with `Flatpak: <ID>` under
+their name ("Putting an application in the menu").
+
+Flatpak puts the application in a sandbox of its own, and Tube's namespace is around that
+sandbox: the application has the VPN and no other network, and it asks the VPN's DNS servers
+for names. Tube does three things for it:
+
+- It gives the sandbox Tube's `resolv.conf`. Flatpak would give it a copy of the machine's own,
+  which a service of your session keeps in `$XDG_RUNTIME_DIR/.flatpak-helper`. Inside the
+  namespace Tube covers that folder. When the folder is not there yet (you did not use Flatpak
+  since you logged in), Tube makes it, empty, as Flatpak itself would a moment later.
+- It adds `--die-with-parent` to `flatpak run`, so that the application ends when Tube stops it.
+- Firefox and Thunderbird of Flatpak (`org.mozilla.firefox`, `org.mozilla.Thunderbird`) get a
+  profile of Tube's own, as the ones of the machine do ("Firefox and other programs that are
+  already open"), in `flatpak-firefox-profile` and `flatpak-thunderbird-profile` of Tube's state
+  folder. Tube lets the sandbox see that folder (`--filesystem`). Name a profile yourself
+  (`tube flatpak run org.mozilla.firefox -P work`) and Tube adds none.
+
+What to know:
+
+- **Another Flatpak application that is already open** may take over the second start, as any
+  program may: the window then is the first one's, outside the VPN. Quit the application
+  everywhere before you start it with Tube.
+- **What the application asks the desktop to do** is done outside the VPN: a link that it opens
+  "in the browser" opens in your normal browser.
+- **A script that runs `flatpak`** is not `flatpak` to Tube. Its application gets Tube's
+  `resolv.conf` only when you used Flatpak once since you logged in; before that it finds no
+  names. Run `flatpak run` itself through Tube.
+- **A newer Flatpak** may have options of `flatpak run` that Tube does not know. The application
+  still runs in the VPN; Firefox and Thunderbird get no profile of their own then, and gtube
+  makes no menu entry for such an entry.
+- **Snap applications** do not run through Tube: Snap needs rights that nothing gains inside
+  the namespace.
+
 ## DNS servers of a profile
 
 The application looks names up at the DNS servers of the VPN, through the tunnel. The machine's
@@ -602,7 +646,12 @@ again, with another name in the menu or after the application's icon changed; `O
 application through Tube now, as the entry in the menu does ("Starting it and selecting the
 VPN"), and gtube's window stays.
 
-Flatpak and Snap applications get no entry (they are listed with `not supported`). An
+A Flatpak application gets an entry as any other ("Flatpak applications"): the list shows
+`Flatpak: <ID>` under its name, and its launcher is called `tube-` and the last part of that ID
+(`tube-firefox` for `org.mozilla.firefox`). A file or an address that such an entry is started
+with is given to the application as it is, not through Flatpak's portal of documents: the
+application opens a file only when Flatpak lets it read the folder. Snap applications get no
+entry (they are listed with `not supported`). An
 application that asks for a terminal of its own (`htop`, `vim`) can get one, but gtube shows its
 output as plain lines: a program that draws the whole screen does not work in it.
 
@@ -761,7 +810,9 @@ the log (see "The log") has the whole error. The sentences, and what to do:
 - "Put the launcher in the application menu, in the bin folder, or in both." Turn one of the two
   marks on.
 - "This application gets no launcher: <reason>." and "This application gets no launcher."
-  Flatpak and Snap applications are not supported.
+  The reason is "Snap applications are not supported", or "This entry runs Flatpak with an
+  option that gtube does not know": the entry of a Flatpak application was written for a newer
+  Flatpak than gtube knows.
 - "The application is no longer in the list. Press Refresh." The application was removed, or
   changed, since gtube looked.
 - "There is no launcher called "<name>"." and "The launcher is no longer there." It was removed
@@ -779,7 +830,8 @@ the log (see "The log") has the whole error. The sentences, and what to do:
   icon." and "The time of the folder of the icons cannot be set, so the menu would not show the
   launcher's icon." The folder `~/.local/share/icons/hicolor` is not yours. Check who owns it.
 - "This application cannot run through Tube: <reason>." and "This application cannot run
-  through Tube." `Open` was pressed for a Flatpak or Snap application.
+  through Tube." `Open` was pressed for an application that gets no launcher (the reasons are
+  the ones above).
 - "gtube ("<gtube>") cannot be started." and "gtube cannot be started." `Open` runs the gtube
   that shows the window, at its own path; that file was moved or removed since it started. Start
   gtube again.
@@ -792,7 +844,7 @@ Any other error shows its own message. When it is not clear, look at the log, an
 | Folder | Where | What is in it |
 |---|---|---|
 | Configuration | `$TUBE_CONFIG_DIR`, else `$XDG_CONFIG_HOME/tube`, else `~/.config/tube` | your profiles: `profiles/<id>/meta.json`, `profiles/<id>/files/...`, and `profiles/<id>/password` when the password is remembered; `launchers/<launcher name>/record.json`, what gtube remembers of a menu entry that it made ("What gtube writes and where") |
-| State | `$TUBE_STATE_DIR`, else `$XDG_STATE_HOME/tube`, else `~/.local/state/tube` | the log; `state.json` (the folder of the last add); `firefox-profile/` and `thunderbird-profile/` (Tube's own profiles of these programs) |
+| State | `$TUBE_STATE_DIR`, else `$XDG_STATE_HOME/tube`, else `~/.local/state/tube` | the log; `state.json` (the folder of the last add); `firefox-profile/` and `thunderbird-profile/` (Tube's own profiles of these programs), and `flatpak-firefox-profile/` and `flatpak-thunderbird-profile/` (the same for the ones of Flatpak) |
 | Temporary | a new folder under `$XDG_RUNTIME_DIR`, else under the system's temporary folder | what the namespace needs while an application runs; removed at the end |
 
 Every folder that Tube makes here has mode 0700 and every file mode 0600. The menu entries that

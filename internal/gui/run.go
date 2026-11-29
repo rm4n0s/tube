@@ -58,7 +58,7 @@ func windowTitle(target []string) string {
 	if len(target) == 0 {
 		return title
 	}
-	return title + ": " + target[0]
+	return title + ": " + app.TargetName(target)
 }
 
 // runOpts are the options that every window of gtube runs with.

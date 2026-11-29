@@ -60,6 +60,19 @@ var (
 			{ID: "nameless", Program: "/usr/share/code/code", SameProgram: true},
 		},
 	}
+	// Firefox of Flatpak, as its exported entry is read: flatpak is the program.
+	flatFirefox = deskapps.App{
+		ID: "org.mozilla.firefox.desktop", Kind: deskapps.KindDesktop, Name: "Firefox", GenericName: "Web Browser", Comment: "Browse the Web",
+		Categories: []string{"Network", "WebBrowser"}, Icon: "org.mozilla.firefox",
+		Program: "/usr/bin/flatpak", ProgramName: "flatpak", Flatpak: "org.mozilla.firefox",
+		Args:       []string{"run", "--branch=stable", "--arch=x86_64", "--command=firefox", "org.mozilla.firefox"},
+		FieldCodes: []string{"%u"}, DesktopPath: "/var/lib/flatpak/exports/share/applications/org.mozilla.firefox.desktop",
+		StartupNotify: true, HasStartupNotify: true, StartupWMClass: "firefox",
+		Actions: []deskapps.Action{
+			{ID: "new-private-window", Name: "New Private Window", Program: "/usr/bin/flatpak", Args: []string{"--private-window"}, FieldCodes: []string{"%u"}, SameProgram: true},
+			{ID: "shell", Name: "Another Command", Program: "/usr/bin/flatpak", Args: []string{"run", "--command=sh", "org.mozilla.firefox"}},
+		},
+	}
 	curl = deskapps.App{ID: "curl", Kind: deskapps.KindProgram, Name: "curl", Program: "/usr/bin/curl", ProgramName: "curl", Terminal: true}
 )
 

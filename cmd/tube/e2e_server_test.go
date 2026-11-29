@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -20,6 +21,7 @@ import (
 	"time"
 
 	"github.com/rm4n0s/tube/internal/core/clock"
+	"github.com/rm4n0s/tube/internal/core/flatpak/flatpaktest"
 	"github.com/rm4n0s/tube/internal/core/profiles"
 	"github.com/rm4n0s/tube/internal/core/storage/storagetest"
 	"github.com/rm4n0s/tube/internal/core/vpn/vpntest"
@@ -247,6 +249,36 @@ func TestEndToEnd(t *testing.T) {
 		status, stdout, _ = e.run(t, "--quiet", "--profile", "test", fake, "-P", "mine")
 		if status != 0 || stdout != "-P\nmine\n" {
 			t.Errorf("status %d, the arguments were %q", status, stdout)
+		}
+	})
+	t.Run("a Flatpak application", func(t *testing.T) {
+		// A real Flatpak application of the test, with Flatpak's session helper running as
+		// after the first "flatpak run" of a login: the helper holds the machine's resolv.conf.
+		in := flatpaktest.Install(t)
+		in.StartBus(t)
+		in.StartHelper(t)
+		server0 := netip.MustParseAddr("10.8.0.1")
+		e, server := setup(t, bin, vpntest.ServerOptions{DNS: []netip.Addr{server0}})
+		vpntest.StartDNS(t, netip.AddrPortFrom(server.TunnelAddr(), 53), map[string]netip.Addr{"tube-test.example": netip.MustParseAddr("192.0.2.7")})
+		// Flatpak's own environment, with Tube's folders: nothing of the machine's Flatpak.
+		e.env = append(slices.Clone(in.Env), "TUBE_CONFIG_DIR="+e.dir("TUBE_CONFIG_DIR"), "TUBE_STATE_DIR="+e.dir("TUBE_STATE_DIR"))
+		args := append([]string{"--quiet", "--profile", "test"}, in.Argv(nil, "report", "tube-test.example")...)
+		status, stdout, stderr := e.run(t, args...)
+		if status != 0 {
+			t.Fatalf("status %d, standard output %q, standard error:\n%s", status, stdout, stderr)
+		}
+		rep := flatpaktest.ParseReport(t, stdout)
+		if !slices.Equal(rep.Addrs, []string{"192.0.2.7"}) {
+			t.Errorf("the lookup gave %v (%s), want 192.0.2.7", rep.Addrs, rep.LookupError)
+		}
+		if !slices.Equal(rep.Links, []string{"lo", "tube0"}) {
+			t.Errorf("the application's links are %v, want lo and tube0", rep.Links)
+		}
+		if !strings.HasPrefix(rep.Resolv, "# Written by Tube") || !strings.Contains(rep.Resolv, "\nnameserver 10.8.0.1\n") {
+			t.Errorf("the application's resolv.conf is:\n%s%s", rep.Resolv, rep.ResolvError)
+		}
+		if left := processesWith(flatpaktest.AppID); len(left) > 0 {
+			t.Errorf("the application is left: %v", left)
 		}
 	})
 	t.Run("the application is not found", func(t *testing.T) {

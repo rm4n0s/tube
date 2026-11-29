@@ -149,7 +149,7 @@ func (c cli) run(ctx context.Context, args []string) int {
 	var menu desk.Desktop
 	var trayIcon []byte
 	if len(f.target) > 0 {
-		trayIcon = c.launcherIcon(ctx, program, a.Logger())
+		trayIcon = c.launcherIcon(ctx, program, f.target[1:], a.Logger())
 	} else {
 		d, err := c.openDesk(ctx)
 		if err != nil {
@@ -178,14 +178,15 @@ func (c cli) openDesk(ctx context.Context) (*desk.Desk, error) {
 }
 
 // launcherIcon is the icon of the launcher that runs program, for gtube's tray while it runs
-// (docs/SPEC.md §20.5), or nil: the tray then shows Tube's logo. It reads the launchers' records
-// and one icon, before the window opens. A failure only goes to the log of Tube: the application
-// runs all the same.
-func (c cli) launcherIcon(ctx context.Context, program string, log *slog.Logger) []byte {
+// (docs/SPEC.md §20.5), or nil: the tray then shows Tube's logo. args are the program's
+// arguments, which name the application when the program is flatpak. It reads the launchers'
+// records and one icon, before the window opens. A failure only goes to the log of Tube: the
+// application runs all the same.
+func (c cli) launcherIcon(ctx context.Context, program string, args []string, log *slog.Logger) []byte {
 	d, err := desk.Open(ctx, desk.Options{Env: c.env})
 	if err == nil {
 		var icon desk.Icon
-		if icon, err = d.ProgramIcon(ctx, program); err == nil {
+		if icon, err = d.ProgramIcon(ctx, program, args); err == nil {
 			return icon.SVG
 		}
 	}

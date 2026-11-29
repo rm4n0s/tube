@@ -1,0 +1,4 @@
+[Desktop Entry]
+Type=Application
+Name=Flat Odd
+Exec=flatpak run --an-option-of-tomorrow org.example.Odd %U
