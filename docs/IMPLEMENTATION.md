@@ -56,6 +56,8 @@ The milestones M9 to M11 (gtube; the user, 2026-11-29) were added after M7 was p
     ```sh
     test -z "$(gofmt -l assets cmd internal)"
     go vet ./...
+    GOOS=darwin go vet ./...                                        # on Linux, from step 8.2 (macOS); the Mac's own checks are M8's
+    GOOS=darwin go build ./...
     golangci-lint run
     golangci-lint run --build-tags tube_server,tube_display
     GOMEMLIMIT=3GiB go test -race -p 2 ./...
@@ -2216,8 +2218,11 @@ Not shown yet, and shown in step 8.1: the device with `A A` as its addresses; th
 
 ## M9: gtube: the window (v0.10.0)
 
+> **The numbers.** gtube was planned, and this milestone was built, on the Linux machine as M8 to M10 (sections 19 and 20 of the spec, D33 to D40, v0.9.0 to v0.11.0) on the same day on which macOS was built on the Mac and published as M8 (§19, D33 to D41, v0.9.0). The published numbers stayed; gtube's became M9 to M11, §20 and §21, D42 to D49, v0.10.0 to v0.12.0, its rule of §4.2 became rule 13 and its section of the tests §16.7, and its commits were put after macOS's (`docs/IMPLEMENTED.md`, "gtube after macOS").
+
 > **Read this before any step of M9.**
 >
+> - **gtube is for Linux only** (D42), in a repository that also builds for macOS: every Go file of `cmd/gtube` and `internal/gui` starts, after the SPDX line, with `//go:build linux` (SPEC §4.2 rule 13, checked by `internal/archtest`). `GOOS=darwin go build ./...` and `GOOS=darwin go vet ./...` must pass after every step (rule 10); what gtube adds below the user interface (`internal/desk`, the packages of §21) is plain Go and builds for both.
 > - gtube is Tube with windows (SPEC §20, D42 to D46). **Nothing below the user interface changes**: `internal/gui` is to `cmd/gtube` what `internal/tui` is to `cmd/tube`, over the same `app.Application` (`internal/app/interface.go`), and its tests use the same fake, `apptest`. Read the page of `internal/tui` that a step mirrors before writing the one of `internal/gui`: what a page does is decided there and in SPEC §13; §20 says what is different in a window.
 > - **Glutter** (CLAUDE.md "Using Glutter"). Before the first step: `docs/GUIDE.md` sections 1 to 9 and 12, `examples/todo` and `examples/tray` with their tests, in the module cache (`go list -m -f '{{.Dir}}' github.com/rm4n0s/glutter`). Before using a widget, read its `Opts` in the source (`material/`, `widgets/`); the names in these steps are what Flutter calls them, and Glutter's may differ in a detail: use the real one and say so in the entry.
 > - **Threads.** Only the UI goroutine touches widgets and states. The App's commands block: they run in `State.Go` and come back through `SetState`. `App.Subscribe` calls from the App's goroutines: the callback only posts to the binding (`binding.Post`), and the posted function reads `RunState` or asks for a new snapshot.
@@ -2498,7 +2503,7 @@ Not shown yet, and shown in step 8.1: the device with `A A` as its addresses; th
 2. `docs/GUIDE.md`: **gtube** with the headings *Putting an application in the menu*, *Starting it and selecting the VPN*, *The window while it runs, and the tray*, *Removing it again*, *What gtube writes and where* (the table of SPEC §21.4), and the sentences of the new errors (the guide test).
 3. `docs/SECURITY.md` and SPEC §14: a launcher holds no secret and runs only gtube; gtube writes over nothing it did not make; what is read from the desktop is hostile text; an icon keeps no script. Each with the test that shows it.
 4. `soft.toml`: SPEC §21.7.
-5. `scripts/build-release.sh`: the archive has `tube`, `gtube`, `LICENSE`, `NOTICE`, `README.md`; the release test expects it, and that `gtube --version` prints the version.
+5. `scripts/build-release.sh`: the Linux archives have `tube`, `gtube`, `LICENSE`, `NOTICE`, `README.md` (the archives for macOS, M8, have no `gtube`: it is for Linux only); the release test expects it, and that `gtube --version` prints the version.
 6. `docs/MANUAL-CHECKS.md` is complete for gtube.
 
 **Tests**: the release test (tag `tube_release`); the guide test; read the documents once more against the code.

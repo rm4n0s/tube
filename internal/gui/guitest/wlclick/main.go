@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
+//go:build linux
+
 // Command wlclick clicks in the headless compositor of a proof (scripts/gui-proof.sh): it gives
 // the compositor that WAYLAND_DISPLAY names a virtual pointer and clicks with it.
 //

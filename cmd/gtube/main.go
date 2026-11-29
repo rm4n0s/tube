@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
+//go:build linux
+
 // Command gtube is Tube with windows: it runs one application through a VPN that the user
 // selects in a window, and puts applications in the menu of the desktop so that they start that
 // way (docs/SPEC.md §20, §21).
@@ -61,8 +63,13 @@ type cli struct {
 // it. It returns the exit status. Every message of gtube is one line on standard error that
 // starts with "gtube: ".
 func run(ctx context.Context, args []string, env storage.Env, stdout, stderr io.Writer) int {
-	c := cli{env: env, stdout: stdout, stderr: stderr, windows: gui.Run, errorWindow: gui.RunError, check: sandbox.Check}
+	c := cli{env: env, stdout: stdout, stderr: stderr, windows: gui.Run, errorWindow: gui.RunError, check: checkSandbox}
 	return c.run(ctx, args)
+}
+
+// checkSandbox says whether the machine allows the namespace, for this version of Tube.
+func checkSandbox(ctx context.Context) error {
+	return sandbox.Check(ctx, app.Version())
 }
 
 // say writes one line of gtube on standard error. When even that fails there is nowhere to tell.

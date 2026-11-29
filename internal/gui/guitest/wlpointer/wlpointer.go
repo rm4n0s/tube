@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
+//go:build linux
+
 // Package wlpointer is a pointer for the tests and the proofs of gtube that run the real
 // program in a headless compositor (scripts/headless.sh): the compositor has no input device
 // there, so its seat has no pointer and nothing can be clicked. wlpointer is a small Wayland

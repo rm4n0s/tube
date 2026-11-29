@@ -658,3 +658,28 @@ The log of the finished steps of `docs/IMPLEMENTATION.md`, in order (its rule 11
   - The bar of the window got the color of a scrolled list on the Output tab: `ScrolledUnderElevation: 0` of step 9.5 did not prevent it, and its golden image had the tinted bar. The bar listens to no list now, and the image was made again.
   - The run started through the login page of another profile did not end the window when the application ended (the run state was read only on the run screen): found by a test of this step.
   - Every widget test gets its fake desktop from `guitest.New`: with the tray, a test without one would have asked the session bus of the machine.
+
+## Change outside the steps: gtube after macOS
+- Date: 2026-11-29
+- Why: the push of gtube's first milestone was refused. While it was built on the Linux machine as M8 (steps 8.1 to 8.6, SPEC §19 and §20, D33 to D40, v0.9.0), macOS was built on the Mac, also as M8 (steps 8.1 to 8.7, §19, D33 to D41), and published as v0.9.0 and v0.9.1. Two histories from the same commit (`v0.8.11`) had the same milestone, step tags, version, sections and decisions. Nothing was pushed with force, and no published tag was touched.
+- What was done: what is published stayed, and gtube took the next free numbers. Its seven commits (the plan, steps 8.1 to 8.6) were made again, each with its tree renumbered and its message (`Step 9.1` to `Step 9.6`), and put after macOS's last commit:
+
+  | gtube | was | is |
+  |---|---|---|
+  | milestones | M8, M9, M10 | M9, M10, M11 |
+  | versions | v0.9.0, v0.10.0, v0.11.0 | v0.10.0, v0.11.0, v0.12.0 |
+  | steps | 8.1 to 8.6, 9.1 to 9.6, 10.1 | 9.1 to 9.6, 10.1 to 10.6, 11.1 |
+  | the spec | §19, §20, §16.6, rule 12 of §4.2 | §20, §21, §16.7, rule 13 |
+  | decisions | D33 to D40 | D42 to D49 |
+  | proofs | `8.<n>-*.png` | `9.<n>-*.png` (the same pictures, renamed) |
+
+  The renumbering was done by a script over the lines that gtube's work had added (the base had none of these numbers), and checked by comparing every changed word with the list above. Where both sides had added to the same place (the table of decisions, the rules of §4.2, the table of files, §16, the known limits, the milestones, the plan, this log, the manual checks, `scripts/checks.sh`, `internal/archtest`), macOS's part comes first and gtube's after it.
+- What gtube needed to live beside macOS:
+  - **gtube is for Linux only** (D42), in a repository that now builds for macOS too: every Go file of `cmd/gtube` and `internal/gui` has `//go:build linux`, so a build and the tests on the Mac leave gtube out (its widget tests need Linux as the target platform). `internal/archtest` checks it (rule 13, with fixtures: a file by its name, a file by its build line, a file that also builds for macOS); the check of rule 12 that a file builds only for macOS was made general for it (`onlyFor`).
+  - `sandbox.Check` takes Tube's version since macOS: `cmd/gtube` gives it.
+  - `scripts/checks.sh` on Linux also runs `GOOS=darwin go vet ./...` and `GOOS=darwin go build ./...`, which CLAUDE.md asks for on Linux since step 8.2 and the script did not run; gtube's checks (the lint with `tube_display`, the tests that open a window, gtube end to end) are in the Linux branch of the script.
+  - The local tags `step-8.1` to `step-8.6` and `v0.9.0` of the gtube work, never published, gave way to the published ones of macOS; the old commits are kept on the local branch `backup/gtube-m8-before-macos`.
+- Checks: `scripts/checks.sh` passed on Linux, on the tip, with the two new checks for macOS (the steps 9.1 to 9.6 had each passed it before the move; after it, only the tip was checked, not each commit). **Not run: everything on the Mac** (`scripts/checks.sh` there, `scripts/mac-root.sh`, `scripts/linux-vm-tests.sh`, which would now also run gtube's widget tests in the Linux VM): this machine is Linux.
+- Proofs: none
+- Manual checks: none
+- Differences from the plan or the spec: the plan says in M9's first lines what happened to the numbers; step 11.1 says that the archives for macOS have no gtube.

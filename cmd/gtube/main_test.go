@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
+//go:build linux
+
 package main
 
 import (
@@ -72,7 +74,7 @@ func TestRunWithoutAWindow(t *testing.T) {
 			if stdout == nil {
 				stdout = &out
 			}
-			c := cli{env: os.LookupEnv, stdout: stdout, stderr: &errOut, windows: noWindows(t), errorWindow: noErrorWindow(t), check: sandbox.Check}
+			c := cli{env: os.LookupEnv, stdout: stdout, stderr: &errOut, windows: noWindows(t), errorWindow: noErrorWindow(t), check: checkSandbox}
 			if got := c.run(context.Background(), tt.args); got != tt.wantStatus {
 				t.Errorf("status %d, want %d (standard error: %s)", got, tt.wantStatus, errOut.String())
 			}

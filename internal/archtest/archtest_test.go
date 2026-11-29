@@ -110,8 +110,12 @@ func TestCheckBoundariesReportsEachRule(t *testing.T) {
 		"rule 13 internal/desk/desk.go: Glutter may be imported only under internal/gui and cmd/gtube, not github.com/rm4n0s/glutter/material here",
 		"rule 13 internal/desk/desk.go: only cmd/gtube may import github.com/rm4n0s/tube/internal/gui",
 		"rule 13 assets/embed.go: assets imports github.com/rm4n0s/tube/internal/core/sanitize; it imports nothing of Tube",
-		"rule 5 internal/gui/gui.go: os/exec may be imported only under internal/core/sandbox and internal/tui, and by tests",
+		"rule 5 internal/gui/gui.go: os/exec may be imported only under internal/core/sandbox, internal/tui and internal/core/helper, and by tests",
 		"rule 13 internal/gui/gui.go: internal/gui imports github.com/rm4n0s/tube/internal/core/profiles; of the core it may import only clock and sanitize",
+		// rule 13: gtube is for Linux only; a file named _linux.go and a file with the tag pass
+		"rule 13 cmd/gtube/main.go: a file of gtube builds only for Linux (_linux.go or //go:build linux)",
+		"rule 13 internal/gui/gui.go: a file of gtube builds only for Linux (_linux.go or //go:build linux)",
+		"rule 13 internal/gui/other.go: a file of gtube builds only for Linux (_linux.go or //go:build linux)",
 	}
 	sortedGot := append([]string(nil), got...)
 	sort.Strings(sortedGot)

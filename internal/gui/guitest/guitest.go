@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
+//go:build linux
+
 // Package guitest is the support of the tests of gtube's windows: a gluttertest.Tester as the
 // windows of gtube need it (docs/SPEC.md §16.7).
 package guitest

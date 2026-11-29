@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
+//go:build linux
+
 package main
 
 // usage is the help of the command line (docs/SPEC.md §20.1).

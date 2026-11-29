@@ -239,6 +239,7 @@ func CheckBoundaries(root string) ([]Violation, error) {
 		out = append(out, checkLicense(f)...)
 		out = append(out, checkInvisible(f)...)
 		out = append(out, checkHelper(f)...)
+		out = append(out, checkGtube(f)...)
 	}
 	for dep, line := range mod.direct {
 		allowed := false
@@ -317,7 +318,7 @@ func checkImports(f *sourceFile, module string) []Violation {
 		case path == "errors":
 			add(4, spec, "the standard library errors package is imported; use "+errorsModule)
 		case inAssets && hasPathPrefix(path, module):
-			add(12, spec, "assets imports "+path+"; it imports nothing of Tube")
+			add(13, spec, "assets imports "+path+"; it imports nothing of Tube")
 		case inCore && (isApp || isTUI || isCharm || isDesk):
 			add(1, spec, "internal/core imports "+path)
 		case inGUI && isCore && !hasPathPrefix(path, module+"/internal/core/clock") && !hasPathPrefix(path, module+"/internal/core/sanitize"):
@@ -378,7 +379,7 @@ func checkHelper(f *sourceFile) []Violation {
 		return nil
 	}
 	var out []Violation
-	if !darwinOnly(f) {
+	if !onlyFor(f, "darwin") {
 		out = append(out, Violation{Rule: 12, File: f.rel, Line: 1, Message: "a file of internal/core/helper builds only for macOS (_darwin.go or //go:build darwin)"})
 	}
 	execName := f.importName("os/exec")
@@ -415,6 +416,20 @@ func checkHelper(f *sourceFile) []Violation {
 	return out
 }
 
+// gtubeDirs are the folders of gtube, which is for Linux only (rule 13, docs/SPEC.md D42).
+var gtubeDirs = []string{"cmd/gtube/", "internal/gui/"}
+
+// checkGtube checks a file of gtube against rule 13: it builds only for Linux, so that a build
+// and the tests on macOS leave gtube out.
+func checkGtube(f *sourceFile) []Violation {
+	for _, dir := range gtubeDirs {
+		if strings.HasPrefix(f.rel, dir) && !onlyFor(f, "linux") {
+			return []Violation{{Rule: 13, File: f.rel, Line: 1, Message: "a file of gtube builds only for Linux (_linux.go or //go:build linux)"}}
+		}
+	}
+	return nil
+}
+
 // isPkg says whether an expression is the name under which a file imports a package.
 func isPkg(x ast.Expr, name string) bool {
 	id, ok := x.(*ast.Ident)
@@ -431,14 +446,14 @@ func stringLiteral(x ast.Expr) (string, bool) {
 	return v, err == nil
 }
 
-// darwinOnly says whether a file builds only for macOS: its name ends with _darwin.go or
-// _darwin_test.go (with an architecture or not), or its //go:build line is false whenever darwin
-// is.
-func darwinOnly(f *sourceFile) bool {
+// onlyFor says whether a file builds only for one system (darwin, linux): its name ends with
+// _<goos>.go or _<goos>_test.go (with an architecture or not), or its //go:build line is false
+// whenever that system is.
+func onlyFor(f *sourceFile, goos string) bool {
 	name := strings.TrimSuffix(strings.TrimSuffix(f.rel[strings.LastIndex(f.rel, "/")+1:], ".go"), "_test")
 	parts := strings.Split(name, "_")
 	for i := len(parts) - 1; i >= 1 && i >= len(parts)-2; i-- {
-		if parts[i] == "darwin" {
+		if parts[i] == goos {
 			return true
 		}
 	}
@@ -454,16 +469,16 @@ func darwinOnly(f *sourceFile) bool {
 			if err != nil {
 				return false
 			}
-			return !buildsWithoutDarwin(expr)
+			return !buildsWithout(expr, goos)
 		}
 	}
 	return false
 }
 
-// buildsWithoutDarwin says whether some choice of the expression's tags, with darwin false,
+// buildsWithout says whether some choice of the expression's tags, with the system's tag false,
 // makes it true.
-func buildsWithoutDarwin(expr constraint.Expr) bool {
-	tags := exprTags(expr, nil)
+func buildsWithout(expr constraint.Expr, goos string) bool {
+	tags := exprTags(expr, goos, nil)
 	for set := 0; set < 1<<len(tags); set++ {
 		if expr.Eval(func(tag string) bool {
 			i := slices.Index(tags, tag)
@@ -475,19 +490,19 @@ func buildsWithoutDarwin(expr constraint.Expr) bool {
 	return false
 }
 
-// exprTags adds the tags of a build expression, but darwin, to tags.
-func exprTags(expr constraint.Expr, tags []string) []string {
+// exprTags adds the tags of a build expression, but the system's, to tags.
+func exprTags(expr constraint.Expr, goos string, tags []string) []string {
 	switch x := expr.(type) {
 	case *constraint.TagExpr:
-		if x.Tag != "darwin" && !slices.Contains(tags, x.Tag) {
+		if x.Tag != goos && !slices.Contains(tags, x.Tag) {
 			tags = append(tags, x.Tag)
 		}
 	case *constraint.NotExpr:
-		tags = exprTags(x.X, tags)
+		tags = exprTags(x.X, goos, tags)
 	case *constraint.AndExpr:
-		tags = exprTags(x.Y, exprTags(x.X, tags))
+		tags = exprTags(x.Y, goos, exprTags(x.X, goos, tags))
 	case *constraint.OrExpr:
-		tags = exprTags(x.Y, exprTags(x.X, tags))
+		tags = exprTags(x.Y, goos, exprTags(x.X, goos, tags))
 	}
 	return tags
 }
