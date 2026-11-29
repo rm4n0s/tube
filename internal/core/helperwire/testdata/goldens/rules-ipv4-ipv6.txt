@@ -1,0 +1,8 @@
+pass out quick on utun12 all
+block drop out quick on lo0 proto { tcp udp } from any to 127.0.0.1 port 61000 group != 471
+pass out quick on lo0 proto { tcp udp } from any to 127.0.0.1 port 61000 group 471 no state
+pass out quick on lo0 proto { tcp udp } from 127.0.0.1 port 61000 to any group 471 no state
+block drop out quick on lo0 proto { tcp udp } from any to any group 471
+pass out quick on ! utun12 route-to (utun12 10.8.0.2) inet proto { tcp udp } from any to any group 471 keep state
+pass out quick on ! utun12 route-to (utun12 fd00:8::2) inet6 proto { tcp udp } from any to any group 471 keep state
+block drop out quick proto { tcp udp } from any to any group 471

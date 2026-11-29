@@ -2,6 +2,9 @@
 
 Every error Tag has a test that asserts its route (CLAUDE.md "Definition of done"). The Tags listed here are the only exceptions: failures that a test cannot make happen. `scripts/error-tags.sh --untested` leaves them out, and a test of `internal/archtest` fails when a Tag is listed here although a test asserts it. One line per Tag, as "- `Tag`: reason".
 
+- `HelperDescriptorFailed`: the kernel builds the control message of `SCM_RIGHTS`; with room for more descriptors than one send may carry (254 on macOS, 253 on Linux), it is never cut and always parses
+- `HelperDescriptorsCut`: the buffer of `readFull` has room for more descriptors than one send may carry, so the kernel never cuts the control data (`MSG_CTRUNC`); `TestMoreDescriptorsThanOne` sends the most that Linux allows
+- `HelperMessageEncodeFailed`: `json.Marshal` of a `Message`, a struct of strings, numbers, byte slices, prefixes and a map of strings, cannot fail
 - `KeeperMountPrivateFailed`: the keeper owns its new mount namespace, and making its mounts private there does not fail
 - `NetlinkBindFailed`: binding a netlink socket with port id 0 lets the kernel choose a free one, which does not fail
 - `NetlinkSocketFailed`: `socket(AF_NETLINK, SOCK_RAW, NETLINK_ROUTE)` fails only when the process is out of file descriptors or memory, which a test cannot cause without breaking the rest of the test process
