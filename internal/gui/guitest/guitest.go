@@ -34,10 +34,11 @@ func New(t *testing.T, opts ...gluttertest.Opts) *gluttertest.Tester {
 }
 
 // Until pumps frames until done says so: what a goroutine of a state hands to the UI goroutine
-// arrives between two frames. It fails the test after two seconds.
+// arrives between two frames. It fails the test after ten seconds: far more than any of it
+// takes, also under the race detector on a machine that is busy.
 func Until(t *testing.T, ts *gluttertest.Tester, what string, done func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(10 * time.Second)
 	for {
 		ts.Pump(10 * time.Millisecond)
 		if done() {

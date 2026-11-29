@@ -8,6 +8,7 @@ import (
 
 	"github.com/rm4n0s/errors"
 	m "github.com/rm4n0s/glutter/material"
+	"github.com/rm4n0s/tube/internal/app"
 	"github.com/rm4n0s/tube/internal/app/apptest"
 )
 
@@ -205,7 +206,7 @@ func TestDeleteFromTheProfilesPage(t *testing.T) {
 	w.tap(keyQuestionYes)
 	w.until("the delete", func() bool { return w.called("DeleteProfile(id-work)") })
 	// The page of a profile that is gone closes.
-	w.fake.Snap.Profiles = append(w.fake.Snap.Profiles[:2:2], w.fake.Snap.Profiles[3:]...)
+	w.fake.Change(func(f *apptest.Fake) { f.Snap.Profiles = append(f.Snap.Profiles[:2:2], f.Snap.Profiles[3:]...) })
 	w.fake.Emit()
 	w.until("the profiles", func() bool { return w.shell().page == pageProfiles })
 	if !w.has(`Deleted "Work".`) {
@@ -218,7 +219,11 @@ func TestABrokenProfilesPage(t *testing.T) {
 	// Details cannot be pressed for a broken profile; the page is reached when a profile
 	// breaks while its page is open.
 	openDetails(w, "id-work")
-	w.fake.Snap.Profiles[2].Broken = "its profile cannot be read"
+	// The snapshot that the window has shares its profiles with the fake's: a new list.
+	w.fake.Change(func(f *apptest.Fake) {
+		f.Snap.Profiles = append([]app.Profile(nil), f.Snap.Profiles...)
+		f.Snap.Profiles[2].Broken = "its profile cannot be read"
+	})
 	w.fake.Emit()
 	w.until("the reason", func() bool { return w.has("its profile cannot be read") })
 	for name, want := range map[string]bool{keyProfileRename: false, keyProfileDNS: false, keyProfileConnect: false} {

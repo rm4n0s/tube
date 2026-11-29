@@ -176,3 +176,31 @@ func TestTheRunCalls(t *testing.T) {
 		t.Error("Input did not fail")
 	}
 }
+
+func TestChangeIsSafeBesideTheMethods(t *testing.T) {
+	f := Running()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for range 200 {
+			// What a user interface reads in its own goroutines.
+			if _, err := f.Snapshot(context.Background()); err != nil {
+				t.Error(err)
+			}
+			_ = f.RunState()
+			_, end := f.OutputLen()
+			_ = f.OutputRange(0, end)
+		}
+	}()
+	for i := range 200 {
+		f.Change(func(f *Fake) {
+			f.Snap.Profiles = append([]app.Profile(nil), f.Snap.Profiles...)
+			f.Run.Dropped = uint64(i)
+			f.Out = append(f.Out, "a line")
+		})
+	}
+	<-done
+	if got := f.RunState().Dropped; got != 199 {
+		t.Errorf("Dropped is %d after the changes, want 199", got)
+	}
+}

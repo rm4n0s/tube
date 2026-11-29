@@ -102,6 +102,18 @@ type shellState struct {
 	result Result
 	// ending says that the window was told to end, because the application has ended.
 	ending bool
+	// tab is the tab of the run screen that is shown.
+	tab runTab
+	// networkSelected is the ID of the profile that is selected on the Network tab.
+	networkSelected string
+	// lastNetworkTap is the last click on a row of the Network tab, for the double click.
+	lastNetworkTapID string
+	lastNetworkTapAt time.Time
+	// switching is the switch to another profile that runs, or nil.
+	switching *connecting
+	// outputVersion counts the changes of the application since the run began: the Output tab
+	// is built again for each.
+	outputVersion int
 }
 
 // InitState subscribes to the application and asks for the first snapshot.
@@ -134,9 +146,12 @@ func (s *shellState) changed() {
 		return
 	}
 	if s.page == pageRun {
-		s.SetState(s.readRun)
-		return
+		s.SetState(func() {
+			s.outputVersion++
+			s.readRun()
+		})
 	}
+	// The profiles can change while the application runs too: the Network tab lists them.
 	s.reload()
 }
 
@@ -323,6 +338,15 @@ func (s *shellState) deleteProfile(p app.Profile) {
 	})
 }
 
+// what is the text beside the name of the program: what will happen, until the application
+// runs; the run screen has its own first line.
+func (s *shellState) what() string {
+	if s.page == pageRun {
+		return ""
+	}
+	return what(s.snap.Target)
+}
+
 // what says what will happen: the first line of the TUI (docs/SPEC.md §13.1, §20.3).
 func what(target []string) string {
 	if len(target) == 0 {
@@ -337,8 +361,7 @@ func (s *shellState) Build(bc m.BuildContext) m.Widget {
 	var page, leading m.Widget
 	switch shown, ok := s.profile(s.detailsID); {
 	case s.page == pageRun:
-		// TODO(step 9.5): the run screen with its three tabs.
-		page = m.NewCenter(m.NewText(s.run.AppName+" is running through "+s.run.ProfileName+".", m.TextOpts{Style: theme.TextTheme.TitleMedium}))
+		page = s.runPage()
 	case s.page == pageConnecting && s.conn != nil:
 		state := stateConnecting
 		switch {
@@ -351,7 +374,11 @@ func (s *shellState) Build(bc m.BuildContext) m.Widget {
 	case s.page == pageLogin && s.login != nil:
 		// The key makes a page that comes back after a refused login a new one: its password
 		// field is empty, whatever was drawn in between.
-		page = NewLoginPage(s.login.name, s.login.username, "Connect", s.submitLogin, s.cancelLogin,
+		button := "Connect"
+		if s.login.forSwitch {
+			button = "Use"
+		}
+		page = NewLoginPage(s.login.name, s.login.username, button, s.submitLogin, s.cancelLogin,
 			m.WidgetOpts{Key: m.NewValueKey("login." + strconv.Itoa(s.login.try))})
 	case s.page == pageProfile && ok:
 		var connect func()
@@ -376,12 +403,13 @@ func (s *shellState) Build(bc m.BuildContext) m.Widget {
 		body = append(body, NewNotice(s.notice, s.noticeIsErr))
 	}
 	return m.NewScaffold(m.ScaffoldOpts{
-		AppBar: m.NewAppBar(m.AppBarOpts{Leading: leading, Title: m.NewRow([]m.Widget{
+		// The bar keeps its color when a list of the page is scrolled: nothing scrolls under it.
+		AppBar: m.NewAppBar(m.AppBarOpts{Leading: leading, ScrolledUnderElevation: m.Some(0.0), Title: m.NewRow([]m.Widget{
 			m.NewText(title, m.TextOpts{Style: theme.TextTheme.TitleLarge.CopyWith(m.TextStyleCopy{
 				Color: m.Some(theme.ColorScheme.Primary()), FontWeight: m.FontWeightW700,
 			})}),
 			m.NewSizedBox(nil, m.SizedBoxOpts{Width: m.Some(16.0)}),
-			m.NewFlexible(m.NewText(what(s.snap.Target), m.TextOpts{
+			m.NewFlexible(m.NewText(s.what(), m.TextOpts{
 				Style: theme.TextTheme.TitleMedium, Overflow: m.TextOverflowEllipsis, MaxLines: m.Some(1),
 			})),
 		})}),

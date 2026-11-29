@@ -47,7 +47,9 @@ func TestAddWithATypedPath(t *testing.T) {
 			w.ts.EnterText(key(keyAddDNS), tt.dns)
 			// The application has the new profile once it was added: the fake's snapshot is
 			// read again only after the add.
-			w.fake.Snap.Profiles = append(w.fake.Snap.Profiles, app.Profile{ID: "id-new", Name: "new"})
+			w.fake.Change(func(f *apptest.Fake) {
+				f.Snap.Profiles = append(f.Snap.Profiles, app.Profile{ID: "id-new", Name: "new"})
+			})
 			if tt.submitWithEnter {
 				addDialog(w).submit(false)
 			} else {
@@ -167,7 +169,7 @@ func TestAProfileThatRunsScriptsIsAskedAbout(t *testing.T) {
 				t.Error("a profile that runs scripts is shown as an error")
 			}
 			// The second add works.
-			fake.Fail = nil
+			fake.Change(func(f *apptest.Fake) { f.Fail = nil })
 			w.tap(tt.answer)
 			w.until("the question to close", func() bool { return !w.has(question) })
 			const second = "AddProfile(/x/lab.ovpn, , 10.0.0.53, true)"
@@ -197,7 +199,9 @@ func TestGoldenAdd(t *testing.T) {
 			w.ts.EnterText(key(keyAddFile), "/home/ada/Downloads/office.ovpn")
 		}},
 		{"add-error", func(w *window) {
-			w.fake.Fail = map[string]error{"AddProfile": &errors.Error{Tag: "ProfileDNSInvalid", Message: `"dns.example" is not an IP address`}}
+			w.fake.Change(func(f *apptest.Fake) {
+				f.Fail = map[string]error{"AddProfile": &errors.Error{Tag: "ProfileDNSInvalid", Message: `"dns.example" is not an IP address`}}
+			})
 			w.ts.EnterText(key(keyAddFile), "/home/ada/Downloads/office.ovpn")
 			w.ts.EnterText(key(keyAddDNS), "dns.example")
 			w.tap(keyAddSubmit)

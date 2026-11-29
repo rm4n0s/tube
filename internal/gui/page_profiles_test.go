@@ -10,6 +10,7 @@ import (
 	"github.com/rm4n0s/glutter/gluttertest"
 	m "github.com/rm4n0s/glutter/material"
 	"github.com/rm4n0s/glutter/services"
+	"github.com/rm4n0s/tube/internal/app"
 	"github.com/rm4n0s/tube/internal/app/apptest"
 )
 
@@ -155,7 +156,7 @@ func TestDeleteAsksFirst(t *testing.T) {
 			}
 			w.until("the delete", func() bool { return w.called(call) })
 			// The application's change brings the list without the profile.
-			w.fake.Snap.Profiles = append(w.fake.Snap.Profiles[:1:1], w.fake.Snap.Profiles[2:]...)
+			w.fake.Change(func(f *apptest.Fake) { f.Snap.Profiles = append(f.Snap.Profiles[:1:1], f.Snap.Profiles[2:]...) })
 			w.fake.Emit()
 			w.until("the row to go", func() bool { return !w.has("home.example.net:1194 udp") })
 			if !w.has(`Deleted "Home".`) {
@@ -200,7 +201,11 @@ func TestNoProfiles(t *testing.T) {
 
 func TestTheSnapshotIsReadAgainAfterAChange(t *testing.T) {
 	w := sample(t)
-	w.fake.Snap.Profiles[1].Name = "Home (renamed)"
+	// The snapshot that the window has shares its profiles with the fake's: a new list.
+	w.fake.Change(func(f *apptest.Fake) {
+		f.Snap.Profiles = append([]app.Profile(nil), f.Snap.Profiles...)
+		f.Snap.Profiles[1].Name = "Home (renamed)"
+	})
 	w.fake.Emit()
 	w.until("the new name", func() bool { return w.has("Home (renamed)") })
 }

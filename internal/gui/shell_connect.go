@@ -21,6 +21,9 @@ type login struct {
 	username string
 	// back is the page that Cancel goes back to.
 	back page
+	// forSwitch says that the login is for a switch on the Network tab, not for the first
+	// connect.
+	forSwitch bool
 	// try counts the times the page was opened for this login: a page that comes back after a
 	// refused login is a new page, whose password field is empty.
 	try int
@@ -88,6 +91,10 @@ func (s *shellState) submitLogin(creds app.Credentials, remember app.Remember) {
 	kept := *l
 	kept.username = creds.Username
 	kept.try++
+	if l.forSwitch {
+		s.switchTo(l.id, l.name, &creds, remember, &kept)
+		return
+	}
 	s.connect(l.id, l.name, &creds, remember, &kept)
 }
 
@@ -195,8 +202,11 @@ func (s *shellState) started(err error) {
 			return
 		}
 		s.setResult(Result{Started: true})
-		s.page = pageRun
+		s.page, s.tab = pageRun, tabStatus
+		// The terminal of the application has one size for the whole run.
+		s.Widget().app.ResizeOutput(outputCols, outputRows)
 		s.readRun()
+		s.networkSelected = s.run.ProfileID
 	})
 }
 

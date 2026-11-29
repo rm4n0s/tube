@@ -295,7 +295,7 @@ func TestTheWindowEndsWhenTheApplicationHasEnded(t *testing.T) {
 	if n := w.ts.ExitRequests(); n != 0 {
 		t.Fatalf("%d exit requests while the application runs", n)
 	}
-	w.fake.Run.AppRunning, w.fake.Run.Exit = false, 3
+	w.fake.Change(func(f *apptest.Fake) { f.Run.AppRunning, f.Run.Exit = false, 3 })
 	w.fake.Emit()
 	w.until("the exit", func() bool { return w.ts.ExitRequests() == 1 })
 	if res := w.shell().result; !res.Started || !res.Ended {
@@ -310,7 +310,9 @@ func TestGoldenLogin(t *testing.T) {
 	}{
 		{"login", func(w *window) { w.ts.EnterText(key(keyLoginPassword), secret) }},
 		{"login-error", func(w *window) {
-			w.fake.Fail = map[string]error{"Connect": &errors.Error{Tag: "AuthFailed", Message: "the server refused the login"}}
+			w.fake.Change(func(f *apptest.Fake) {
+				f.Fail = map[string]error{"Connect": &errors.Error{Tag: "AuthFailed", Message: "the server refused the login"}}
+			})
 			w.ts.EnterText(key(keyLoginPassword), secret)
 			w.tap(keyLoginConnect)
 			w.until("the error", func() bool { return w.shell().err != nil && w.shell().page == pageLogin })

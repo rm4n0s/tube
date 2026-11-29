@@ -180,6 +180,20 @@ func (f *failing) Start(ctx context.Context) error {
 	return f.Fake.Start(ctx)
 }
 
+func (f *failing) Input(p []byte) error {
+	if f.on == "Input" {
+		return errors.New("TestCommandFailed", "nothing can be written to the application")
+	}
+	return f.Fake.Input(p)
+}
+
+func (f *failing) Switch(ctx context.Context, id string, creds *app.Credentials, remember app.Remember) error {
+	if f.on == "Switch" {
+		return errors.New("TestCommandFailed", "the profile cannot be used")
+	}
+	return f.Fake.Switch(ctx, id, creds, remember)
+}
+
 // wantRoute fails the test unless err is an *errors.Error whose route has every part. (The
 // windows import of the core only clock and sanitize, so not its errtest: docs/SPEC.md §4.2.)
 func wantRoute(t *testing.T, err error, parts ...string) {

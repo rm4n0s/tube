@@ -101,6 +101,16 @@ func (f *Fake) Calls() []string {
 	return slices.Clone(f.calls)
 }
 
+// Change changes the fake while something may be reading it: fn runs with the fake locked, as
+// the methods of the application do. A test whose user interface runs commands in goroutines of
+// its own (the windows of gtube) changes Snap, Run, Out, Fail and Block through it once the
+// user interface is open. fn must not call a method of the fake.
+func (f *Fake) Change(fn func(f *Fake)) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	fn(f)
+}
+
 // Emit calls the subscribers.
 func (f *Fake) Emit() {
 	f.mu.Lock()

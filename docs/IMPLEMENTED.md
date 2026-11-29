@@ -626,3 +626,17 @@ The log of the finished steps of `docs/IMPLEMENTATION.md`, in order (its rule 11
   - The connecting page has no golden image: its circle turns, and where it stands depends on how many frames a test needed. `TestTheConnectingPage` checks its texts, and the proof shows it.
   - The run screen of this step is one line (`firefox is running through Home.`); step 9.5 replaces it.
   - A login page that comes back after a refusal is a new widget (its key counts the tries): a refusal that comes back within one frame would else keep the state of the page, and the password in its field.
+
+## Step 9.5: The run screen
+- Date: 2026-11-29
+- What was done: `internal/gui`: the run screen (`RunPage`: the first line with the application, the profile, the state, the rates down and up, and the three tabs), the Status tab (`StatusTab`: the rows of the TUI and the events), the Output tab (`OutputTab`: the plain lines of the application in the machine's monospace font, in a list that rests at its end and keeps its place while the user reads further up; a field with `Send`, which writes the text and a carriage return, and `Ctrl-C`), and the Network tab (`NetworkTab`: what the application has now, the profiles with the one in use marked, `Use` and a double click to switch, with the login page when a password is asked for and with `Cancel` while the new profile connects, and `Disconnect` after a question). The shell reads the run state on every change of the application and every second of the clock, and gives the application's terminal 100 columns by 30 rows once.
+- Checks: `scripts/checks.sh` passed
+- Proofs: `docs/implemented-proof-images/9.5-status.png`, `9.5-output.png`, `9.5-network.png` (method W)
+- Manual checks: none
+- Differences from the plan or the spec:
+  - The tabs are three buttons of gtube's own (the one that is shown is filled), not Material's `TabBar`: the shell keeps which tab is shown, so that the Network tab is there again after a login page, and no controller with a ticker is needed.
+  - The arrows of down and up are icons, not the characters `↓` and `↑`: an icon is drawn whatever font the text has. The Status tab says `Received` and `Sent`.
+  - No monospace font was added to the tests: the Output tab asks for the machine's `monospace`, and in a test, which has only Glutter's bundled fonts, its lines are drawn with Roboto. The golden image shows the lines, not their font.
+  - The bar of the window says what will happen only until the application runs; the run screen has its own first line.
+  - `apptest.Fake.Change` is new: a test changes the fake through it once a window is open, because the windows read the application in goroutines of their own (the race detector found the tests that did not).
+  - Found by a test: the two halves of a double click were remembered in one place for the profiles page and for the Network tab, so the click that started the application could be the first half of a double click on the Network tab. Each has its own now.
