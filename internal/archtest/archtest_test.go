@@ -100,6 +100,17 @@ func TestCheckBoundariesReportsEachRule(t *testing.T) {
 		"rule 12 internal/core/helper/loose.go: a file of internal/core/helper builds only for macOS (_darwin.go or //go:build darwin)",
 		"rule 12 internal/core/helper/notdarwin.go: a file of internal/core/helper builds only for macOS (_darwin.go or //go:build darwin)",
 		"rule 12 internal/core/helper/plain.go: a file of internal/core/helper builds only for macOS (_darwin.go or //go:build darwin)",
+		// rule 13: gtube's windows; cmd/gtube links no terminal UI (rule 2), cmd/tube no windows
+		"rule 2 cmd/gtube/main.go: Bubble Tea and Lip Gloss may be imported only under internal/tui and cmd/tube, not charm.land/bubbletea/v2 here",
+		"rule 2 cmd/gtube/main.go: only cmd/tube may import github.com/rm4n0s/tube/internal/tui",
+		"rule 13 cmd/tube/windows.go: Glutter may be imported only under internal/gui and cmd/gtube, not github.com/rm4n0s/glutter/material here",
+		"rule 13 cmd/tube/windows.go: only cmd/gtube may import github.com/rm4n0s/tube/internal/gui",
+		"rule 1 internal/core/bad/desk.go: internal/core imports github.com/rm4n0s/tube/internal/desk",
+		"rule 13 internal/core/bad/desk.go: Glutter may be imported only under internal/gui and cmd/gtube, not github.com/rm4n0s/glutter/svg here",
+		"rule 13 internal/desk/desk.go: Glutter may be imported only under internal/gui and cmd/gtube, not github.com/rm4n0s/glutter/material here",
+		"rule 13 internal/desk/desk.go: only cmd/gtube may import github.com/rm4n0s/tube/internal/gui",
+		"rule 5 internal/gui/gui.go: os/exec may be imported only under internal/core/sandbox and internal/tui, and by tests",
+		"rule 13 internal/gui/gui.go: internal/gui imports github.com/rm4n0s/tube/internal/core/profiles; of the core it may import only clock and sanitize",
 	}
 	sortedGot := append([]string(nil), got...)
 	sort.Strings(sortedGot)

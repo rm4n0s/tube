@@ -68,6 +68,10 @@ purego (Apache-2.0), linked by gtube only, through Glutter
   https://github.com/ebitengine/purego
   Copyright 2022 The Ebitengine Authors
 
+go-text/typesetting (the Unlicense, or BSD-3-Clause), godbus/dbus
+(BSD-2-Clause), golang.org/x/image and golang.org/x/text
+(BSD-3-Clause), linked by gtube only, through Glutter
+
 Bubble Tea, Lip Gloss and the other modules of Charm (MIT), linked by
 tube only
   https://charm.land

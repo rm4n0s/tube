@@ -35,9 +35,13 @@ go.work.sum
 
 # the binary of `go build -o tube ./cmd/tube` in the repo root
 /tube
+# and of `go build -o gtube ./cmd/gtube`
+/gtube
 
 # release builds (scripts/build-release.sh)
 /dist/
 
 # Failed golden comparisons
 *.actual.txt
+*.actual.png
+*.diff.png

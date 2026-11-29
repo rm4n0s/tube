@@ -57,11 +57,12 @@ The milestones M9 to M11 (gtube; the user, 2026-11-29) were added after M7 was p
     test -z "$(gofmt -l cmd internal)"
     go vet ./...
     golangci-lint run
-    golangci-lint run --build-tags tube_server
+    golangci-lint run --build-tags tube_server,tube_display
     GOMEMLIMIT=3GiB go test -race -p 2 ./...
     CGO_ENABLED=0 go build ./...
     CGO_ENABLED=0 go test ./...
     scripts/error-tags.sh --untested                                # prints nothing
+    scripts/headless.sh -- go test -tags tube_display ./cmd/gtube/... ./internal/gui/...   # from step 9.1
     scripts/vpn-ns.sh -- go test -race -p 1 -tags tube_server ./...      # from step 1.4, alone
     ```
     While you work, run the tests of the package you are changing (`go test ./internal/core/profiles`), and `scripts/checks.sh --no-server` when you think you are done; run the full `scripts/checks.sh` once at the end. A check that fails is fixed in the code, not in the check.

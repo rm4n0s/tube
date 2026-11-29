@@ -50,6 +50,8 @@ var helperPrograms = []string{"/sbin/pfctl", "/sbin/ifconfig", "/usr/bin/dscl", 
 const (
 	errorsModule = "github.com/rm4n0s/errors"
 	vpnModule    = "github.com/rm4n0s/gopenvpn-conn"
+	// glutterModule draws the windows of gtube (rule 13).
+	glutterModule = "github.com/rm4n0s/glutter"
 )
 
 // allowedDependencies are the modules go.mod may require directly (CLAUDE.md "Go conventions").
@@ -62,6 +64,7 @@ var allowedDependencies = []string{
 	// What Bubble Tea and Lip Gloss bring in, which the terminal UI uses for cell widths and for
 	// cutting text that holds styles (CLAUDE.md: "and what these bring in").
 	"github.com/charmbracelet/x/ansi",
+	glutterModule,
 }
 
 // charmPrefixes are the import path prefixes of Bubble Tea, Lip Gloss and the rest of Charm.
@@ -218,7 +221,7 @@ func hasPathPrefix(path, prefix string) bool {
 	return path == prefix || strings.HasPrefix(path, prefix+"/")
 }
 
-// CheckBoundaries checks rules 1 to 6 and 8 to 12 of docs/SPEC.md §4.2 over the module at root
+// CheckBoundaries checks rules 1 to 6 and 8 to 13 of docs/SPEC.md §4.2 over the module at root
 // and returns every place that breaks one, sorted by file and line. Rule 7 is ScanTags.
 func CheckBoundaries(root string) ([]Violation, error) {
 	mod, err := readGoMod(root)
@@ -272,7 +275,7 @@ func inTestSupport(rel string) bool {
 	return false
 }
 
-// checkImports checks the imports of one file against rules 1 to 5, 8 and 12.
+// checkImports checks the imports of one file against rules 1 to 5, 8, 12 and 13.
 func checkImports(f *sourceFile, module string) []Violation {
 	inCore := strings.HasPrefix(f.rel, "internal/core/")
 	inApp := strings.HasPrefix(f.rel, "internal/app/")
@@ -282,6 +285,8 @@ func checkImports(f *sourceFile, module string) []Violation {
 	inProfiles := strings.HasPrefix(f.rel, "internal/core/profiles/")
 	inSandbox := strings.HasPrefix(f.rel, "internal/core/sandbox/")
 	inHelper := strings.HasPrefix(f.rel, helperDir)
+	inGUI := strings.HasPrefix(f.rel, "internal/gui/")
+	inGtube := strings.HasPrefix(f.rel, "cmd/gtube/")
 
 	var out []Violation
 	add := func(rule int, spec *ast.ImportSpec, message string) {
@@ -296,6 +301,9 @@ func checkImports(f *sourceFile, module string) []Violation {
 		isTUI := hasPathPrefix(path, module+"/internal/tui")
 		isCore := hasPathPrefix(path, module+"/internal/core")
 		isVPNLib := hasPathPrefix(path, vpnModule)
+		isGUI := hasPathPrefix(path, module+"/internal/gui")
+		isDesk := hasPathPrefix(path, module+"/internal/desk")
+		isGlutter := hasPathPrefix(path, glutterModule)
 		isCharm := false
 		for _, p := range charmPrefixes {
 			if strings.HasPrefix(path, p) {
@@ -307,8 +315,14 @@ func checkImports(f *sourceFile, module string) []Violation {
 			add(8, spec, `import "C": Tube is cgo-free`)
 		case path == "errors":
 			add(4, spec, "the standard library errors package is imported; use "+errorsModule)
-		case inCore && (isApp || isTUI || isCharm):
+		case inCore && (isApp || isTUI || isCharm || isDesk):
 			add(1, spec, "internal/core imports "+path)
+		case inGUI && isCore && !hasPathPrefix(path, module+"/internal/core/clock") && !hasPathPrefix(path, module+"/internal/core/sanitize"):
+			add(13, spec, "internal/gui imports "+path+"; of the core it may import only clock and sanitize")
+		case isGUI && !inGUI && !inGtube:
+			add(13, spec, "only cmd/gtube may import "+path)
+		case isGlutter && !inGUI && !inGtube:
+			add(13, spec, "Glutter may be imported only under internal/gui and cmd/gtube, not "+path+" here")
 		case inApp && (isTUI || isCharm):
 			add(1, spec, "internal/app imports "+path)
 		case inTUI && isCore && !hasPathPrefix(path, module+"/internal/core/clock") && !hasPathPrefix(path, module+"/internal/core/sanitize"):

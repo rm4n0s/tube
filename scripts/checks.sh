@@ -83,11 +83,19 @@ if [[ "$(uname -s)" == Darwin ]]; then
 else
 	check "go vet" go vet ./...
 	check "golangci-lint" "$heavy" -- golangci-lint run
-	check "golangci-lint (tube_server)" "$heavy" -- golangci-lint run --build-tags tube_server
+	check "golangci-lint (tube_server, tube_display)" "$heavy" -- golangci-lint run --build-tags tube_server,tube_display
 	check "tests, race detector" "$heavy" -- GOMEMLIMIT=3GiB go test -race -p 2 ./...
 	check "build without cgo" env CGO_ENABLED=0 go build ./...
 	check "tests without cgo" "$heavy" -- CGO_ENABLED=0 go test ./...
 	script_check "error tags" error-tags.sh "$root/scripts/error-tags.sh" --untested
+	# The tests of gtube that open a real window run inside a headless compositor, never on the
+	# desktop of the user.
+	if command -v sway >/dev/null 2>&1 && command -v dbus-run-session >/dev/null 2>&1; then
+		script_check "tests of gtube that open a window" headless.sh \
+			"$heavy" -- "$root/scripts/headless.sh" -- go test -tags tube_display ./cmd/gtube/... ./internal/gui/...
+	else
+		echo "==> tests of gtube that open a window: skipped, sway is not installed (sudo dnf install sway grim dbus-daemon)"
+	fi
 	if [[ $server -eq 1 ]]; then
 		script_check "tests against the real OpenVPN server" vpn-ns.sh \
 			"$heavy" --alone -- "$root/scripts/vpn-ns.sh" -- go test -race -p 1 -tags tube_server ./...
