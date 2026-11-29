@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="128" height="128" viewBox="0 0 128 128">
+  <!-- tube-launcher: tube-firefox -->
+  <g>
+    <defs>
+      <linearGradient id="tube-letter-background" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#a21caf"/>
+        <stop offset="1" stop-color="#701a75"/>
+      </linearGradient>
+    </defs>
+    <rect x="6" y="6" width="116" height="116" rx="28" fill="url(#tube-letter-background)"/>
+    <text x="62" y="76" text-anchor="middle" font-family="sans-serif" font-size="64" font-weight="bold" fill="#ffffff">F</text>
+  </g>
+  <svg x="70.4" y="70.4" width="57.6" height="57.6" viewBox="0 0 64 64">
+    <defs>
+      <linearGradient id="tube-badge-sky" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#9a7dff"/>
+        <stop offset="1" stop-color="#5b3fd1"/>
+      </linearGradient>
+      <linearGradient id="tube-badge-pipe" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#ffe08a"/>
+        <stop offset="0.55" stop-color="#ffc233"/>
+        <stop offset="1" stop-color="#e09a00"/>
+      </linearGradient>
+    </defs>
+    <circle cx="32" cy="32" r="30" fill="url(#tube-badge-sky)" stroke="#ffffff" stroke-width="4"/>
+    <g transform="translate(4.352,4.352) scale(0.108)">
+      <g transform="translate(0,-20)">
+        <g stroke="#ffffff" stroke-width="7" stroke-linecap="round" opacity="0.8">
+          <path d="M368,266 L385,260"/>
+          <path d="M382,314 L399,308"/>
+          <path d="M416,250 L430,245"/>
+          <path d="M427,292 L441,287"/>
+        </g>
+        <g transform="translate(403,282) rotate(-10) scale(1.05)">
+          <path d="M-18,-6 L-9,-18 L4,-20 L16,-12 L20,2 L13,15 L-1,20 L-14,14 L-21,4 Z" fill="#ffffff" stroke="#2a2340" stroke-width="3.5" stroke-linejoin="round"/>
+          <path d="M-9,-18 L-3,-5 L16,-12 M-3,-5 L-14,14 M-3,-5 L5,6 L20,2 M5,6 L-1,20" fill="none" stroke="#b9b2d6" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <g transform="translate(447,268) rotate(25) scale(0.82)">
+          <path d="M-18,-6 L-9,-18 L4,-20 L16,-12 L20,2 L13,15 L-1,20 L-14,14 L-21,4 Z" fill="#ffffff" stroke="#2a2340" stroke-width="3.5" stroke-linejoin="round"/>
+          <path d="M-9,-18 L-3,-5 L16,-12 M-3,-5 L-14,14 M-3,-5 L5,6 L20,2 M5,6 L-1,20" fill="none" stroke="#b9b2d6" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <g transform="translate(481,257) rotate(-30) scale(0.6)">
+          <path d="M-18,-6 L-9,-18 L4,-20 L16,-12 L20,2 L13,15 L-1,20 L-14,14 L-21,4 Z" fill="#ffffff" stroke="#2a2340" stroke-width="3.5" stroke-linejoin="round"/>
+          <path d="M-9,-18 L-3,-5 L16,-12 M-3,-5 L-14,14 M-3,-5 L5,6 L20,2 M5,6 L-1,20" fill="none" stroke="#b9b2d6" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <g stroke="#2a2340" stroke-width="10" stroke-linejoin="round">
+          <path d="M46,264 L50,138 L134,196 Z" fill="#ff9d3c"/>
+          <path d="M174,192 L246,130 L264,248 Z" fill="#ff9d3c"/>
+          <ellipse cx="152" cy="312" rx="122" ry="112" fill="#ff9d3c"/>
+        </g>
+        <path d="M66,226 L69,170 L108,198 Z" fill="#ffc7d6"/>
+        <path d="M204,194 L236,164 L244,218 Z" fill="#ffc7d6"/>
+        <g fill="none" stroke="#d9741a" stroke-width="10" stroke-linecap="round">
+          <path d="M152,206 L152,236"/>
+          <path d="M124,212 L130,236"/>
+          <path d="M180,212 L174,236"/>
+        </g>
+        <ellipse cx="178" cy="350" rx="80" ry="56" fill="#fff1dd"/>
+        <circle cx="102" cy="346" r="19" fill="#ff7f8f" opacity="0.6"/>
+        <circle cx="240" cy="300" r="16" fill="#ff7f8f" opacity="0.6"/>
+        <g fill="none" stroke="#2a2340" stroke-width="11" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M90,258 L122,273 L90,288"/>
+          <path d="M224,250 L192,265 L224,280"/>
+        </g>
+        <g fill="none" stroke="#2a2340" stroke-width="5" stroke-linecap="round">
+          <path d="M94,334 L36,320"/>
+          <path d="M92,352 L30,356"/>
+          <path d="M96,370 L40,392"/>
+        </g>
+        <path d="M164,306 L190,302 L179,319 Z" fill="#ff6f8b" stroke="#2a2340" stroke-width="5" stroke-linejoin="round"/>
+        <g transform="translate(186,352) rotate(-18)" stroke-linejoin="round" stroke-linecap="round">
+          <ellipse cx="4" cy="0" rx="12" ry="23" fill="#2a2340"/>
+          <rect x="4" y="-16" width="182" height="32" rx="5" fill="url(#tube-badge-pipe)" stroke="#2a2340" stroke-width="8"/>
+          <g fill="none" stroke="#2a2340" stroke-width="5" opacity="0.5">
+            <path d="M120,-13 L120,13"/>
+            <path d="M154,-13 L154,13"/>
+          </g>
+          <ellipse cx="186" cy="0" rx="8" ry="16" fill="#2a2340"/>
+          <path d="M44,48 C36,20 40,-18 56,-24 C72,-29 92,-24 94,-4 C96,16 94,34 88,48 C76,58 56,57 44,48 Z" fill="#ff9d3c" stroke="#2a2340" stroke-width="9"/>
+          <path d="M60,-21 L60,-6 M76,-21 L76,-6" fill="none" stroke="#2a2340" stroke-width="6"/>
+        </g>
+      </g>
+    </g>
+  </svg>
+</svg>

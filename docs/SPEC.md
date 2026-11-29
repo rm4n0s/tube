@@ -951,7 +951,7 @@ While the application runs (D45), the window shows:
 |---|---|
 | Application | Something that can be given a launcher: a desktop entry, or a program of `PATH` (§21.2) |
 | Launcher | What gtube installs for one application: its files (§21.4) and its record |
-| Launcher name | The name of the launcher's files, `tube-<application>` by default (`tube-firefox`). Only `[a-z0-9-]`, 1 to 64 characters, and it begins with a letter or a digit; no two launchers have the same |
+| Launcher name | The name of the launcher's files, `tube-<application>` by default (`tube-firefox`). Only `[a-z0-9-]`, 1 to 64 characters, it begins with a letter or a digit, and it has no two hyphens in a row (the name is written into a comment of the icon, §21.4, and an XML comment cannot hold `--`); no two launchers have the same |
 | Menu name | The name that the menu shows: the application's name and ` (Tube)` by default (`Firefox (Tube)`), 1 to 100 characters |
 | Record | What gtube remembers of a launcher: `launchers/<launcher name>/record.json` in the configuration folder (§5) |
 
