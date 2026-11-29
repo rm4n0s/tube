@@ -1,0 +1,80 @@
+Tube -- runs one application through a VPN, and only that application
+
+Copyright (C) 2026 Manos Ragiadakos
+
+This program is free software; you can redistribute it and/or modify
+it under the terms of the GNU General Public License version 2
+as published by the Free Software Foundation.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+The text of the license is in the file LICENSE (GPL-2.0-only).
+
+
+Apache2 linking exception
+-------------------------
+
+  In addition, as a special exception, Manos Ragiadakos and the
+  contributors give permission to link the code of this program to
+  libraries (the "Libraries") licensed under the Apache License
+  version 2.0 (this work and any linked library the "Combined Work")
+  and copy and distribute the Combined Work without an obligation to
+  license the Libraries under the GNU General Public License v2
+  (GPL-2.0) as required by Section 2 of the GPL-2.0, and without an
+  obligation to refrain from imposing any additional restrictions in
+  the Apache License version 2 that are not in the GPL-2.0, as
+  required by Section 6 of the GPL-2.0.  You must comply with the
+  GPL-2.0 in all other respects for the Combined Work, including
+  the obligation to provide source code.  If you modify this file, you
+  may extend this exception to your version of the file, but you are
+  not obligated to do so.  If you do not wish to do so, delete this
+  exception statement from your version.
+
+  This is the exception that OpenVPN grants in its COPYING file and
+  that gopenvpn-conn extends to itself.  Tube needs it for gtube, whose
+  windows are drawn by Glutter: Glutter loads the libraries of the
+  desktop with purego, which is under the Apache License version 2.0.
+  The program tube links no library under that license.
+
+
+What Tube is built from
+-----------------------
+
+gopenvpn-conn (GPL-2.0-only, with the same exception)
+  The OpenVPN client of tube and gtube.
+  https://github.com/rm4n0s/gopenvpn-conn
+  Copyright (C) 2026 Manos Ragiadakos.  Parts of it are derived from
+  the code of OpenVPN 2, Copyright (C) 2002-2026 OpenVPN Inc and the
+  other copyright holders named in its source files; see its NOTICE.
+
+Jailcat (BSD-3-Clause)
+  The packages internal/core/desktopentry, internal/core/deskapps and
+  internal/core/icons of gtube are taken from Jailcat and changed for
+  Tube (docs/SPEC.md D39).
+  https://github.com/rm4n0s/jailcat
+  Copyright (c) 2026, Manos Ragiadakos
+
+Glutter (BSD-3-Clause), linked by gtube only
+  The windows of gtube.  Glutter includes, depends on or is derived
+  from other components (the Flutter framework, Skia, HarfBuzz and
+  others); its NOTICE file names each with its license.
+  https://github.com/rm4n0s/glutter
+  Copyright (c) 2026, Manos Ragiadakos
+
+purego (Apache-2.0), linked by gtube only, through Glutter
+  https://github.com/ebitengine/purego
+  Copyright 2022 The Ebitengine Authors
+
+Bubble Tea, Lip Gloss and the other modules of Charm (MIT), linked by
+tube only
+  https://charm.land
+
+github.com/rm4n0s/errors, golang.org/x/sys and the other Go modules
+that go.mod names are under the MIT, BSD or ISC licenses that their
+own LICENSE files give.
+
+"OpenVPN" is a trademark of OpenVPN Inc.  This project is not
+affiliated with, or endorsed by, OpenVPN Inc.

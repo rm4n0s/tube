@@ -11,6 +11,7 @@ Tube runs one application through a VPN, and only that application. This file is
 - On Linux Tube needs no root, no `sudo`, no system service and no installed `openvpn`. On macOS it needs a helper that runs as root, which the user installs once with `sudo tube --install-helper` (D33, §19); it needs no installed `openvpn` there either.
 - When the application has ended, Tube disconnects and exits with the application's exit status (D31). Quitting earlier stops the application.
 - `tube --profile <name> <application>` does the same without a TUI: the application gets the terminal, for scripts and for programs that need the whole terminal.
+- **`gtube` is Tube with windows** (D42), a second program of this repository. `gtube firefox` opens a window to select the VPN, connects, starts the application, and shows the connection, the traffic and the application's output as the TUI does (§20). `gtube` alone opens the window that puts applications in the desktop's menu: it lists the applications of the machine and makes, for the ones the user chooses, a menu entry that starts the application through Tube, with the application's icon and Tube's logo on it (§21). `tube` and `gtube` share the profiles and everything below the user interface.
 
 ## 2. Decisions
 
@@ -57,6 +58,14 @@ Tube runs one application through a VPN, and only that application. This file is
 | D39 | The names on macOS: Tube's own Firefox and Thunderbird (D28) look names up through a SOCKS proxy of the run, at the VPN's DNS servers; every application gets `ALL_PROXY` for that proxy; the names of a program that uses the system's resolver anyway are looked up by macOS at the machine's DNS servers, and Tube says so when it starts | the user, 2026-11-29, accepted it as proposed ("Accept both"), after being told the other ways (§19.14, Q1). Why: macOS looks names up in `mDNSResponder`, a daemon outside the group, which pf cannot tell apart (§19.9) |
 | D40 | ICMP on macOS: Tube refuses to start `ping`, `ping6`, `traceroute`, `traceroute6` and `mtr` there, and says why; the ICMP of another program goes out on the machine's network | the user, 2026-11-29, accepted it as proposed ("Accept both"; §19.14, Q2). Why: pf matches a group only for TCP and UDP (§19.6) |
 | D41 | On macOS a program of the run's group reaches on loopback only tube-socks, and nothing outside the group reaches tube-socks: pf's rules on `lo0` name the port of tube-socks and match only packets on their way out (§19.6). A server that the application starts on `127.0.0.1` is not reachable, not even by the application (on Linux it is, §8.6) | shown in step 8.1 on 2026-11-29 (`docs/implemented-proof-images/8.1-mac.txt`): on `lo0` a tag of pf does not stay on a packet from its way out to its way in, and `keep state` on `lo0` broke the group's connections to its own servers, so the rules of the design could not keep the group's loopback to itself; the group's outbound rules alone did what this row says |
+| D42 | A second program, `gtube`, for Linux only, that works like Jailcat (github.com/rm4n0s/jailcat): it makes entries in the desktop's application menu from the applications that are there; such an entry runs the application through a VPN, and its icon is the application's icon with Tube's logo on it | the user, 2026-11-29 ("I want now a new binary called gtube that will work only on linux and will work like my other project called jailcat which means it will create apps on desktop menu based on existing apps but will run from specific vpn and on their app's logo will have the logo of tube") |
+| D43 | Such an entry opens a window of Tube in which the user selects the VPN, before the application starts. So `gtube <application>` is what the entry runs, and it is Tube with windows in place of the TUI | the user, 2026-11-29 ("when an app (with tube logo on it) pressed, it will open a gui from tube to select the VPN before starting the app") |
+| D44 | The windows are built with Glutter (`github.com/rm4n0s/glutter`), as Jailcat's. Glutter brings `purego`, which is under the Apache License 2.0: the file `NOTICE` gives, for Tube's own code, the same Apache-2 linking exception that OpenVPN and gopenvpn-conn give for theirs | the user, 2026-11-29, asked ("Glutter + NOTICE") |
+| D45 | While the application runs, gtube's window shows what the TUI shows: the connection, the traffic, the output, the other profiles. Closing the window does not stop the application: the window goes to the tray of the desktop | the user, 2026-11-29, asked what the window does once the application runs ("shows the bandwidth, connection, output etc like the TUI and when closed it goes to the tray"). Chosen while it was planned, and told to the user: on a desktop that shows no tray icons (GNOME without the AppIndicator extension) the window is minimized instead, so that it can be found again |
+| D46 | gtube's windows do everything of the profiles that the TUI does but the editing of a profile's text: add, rename, user name, DNS servers, forget the password, delete | the user, 2026-11-29, asked ("Everything") |
+| D47 | gtube keeps what it knows of the menu entries it made in files of Tube's configuration folder, not in a database | follows D9 (cgo-free): Jailcat's SQLite needs cgo |
+| D48 | The code that reads and writes desktop entries, finds the applications and the icons, and puts a badge on an icon is taken from Jailcat, which is the user's and under the BSD 3-Clause license, and changed for Tube | follows D42 ("will work like my other project called jailcat"); `NOTICE` names it |
+| D49 | gtube is planned as milestones M9 to M11 of `docs/IMPLEMENTATION.md`, each published when it is finished, as the others | the user, 2026-11-29, asked ("New milestones") |
 
 ## 3. Platform and requirements
 
@@ -65,6 +74,7 @@ Tube runs one application through a VPN, and only that application. This file is
 - A kernel that lets an ordinary user make user namespaces (`user.max_user_namespaces` above 0; on Debian `kernel.unprivileged_userns_clone=1`; on Ubuntu 24.04 and later `kernel.apparmor_restrict_unprivileged_userns=0` or an AppArmor profile for Tube), and `/dev/net/tun` that the user may open (mode 0666, the default of the distributions).
 - Tube checks both when it starts (§8.8) and says what is missing; it never asks for root.
 - A terminal for the TUI. `--profile` needs none.
+- For `gtube`: a Wayland or X11 desktop. Glutter loads the libraries of the desktop when it starts (Vulkan or OpenGL ES, else it draws on the CPU), without cgo. The tray icon needs a desktop that shows StatusNotifierItem icons (KDE Plasma, XFCE, Cinnamon; GNOME with the AppIndicator extension); the file chooser and the notifications are the desktop's (the portal, the session bus). `tube` needs none of this, and does not link Glutter.
 - Go 1.27.3 or later (gopenvpn-conn's `go.mod`). No cgo anywhere.
 
 ## 4. Architecture
@@ -91,6 +101,9 @@ the machine's network                      private namespace (user, network, mou
 ```
 cmd/tube ──► internal/tui ──► internal/app ──► internal/core/...
         └────────────────────────┘
+cmd/gtube ─► internal/gui ──► internal/app ──► internal/core/...
+        │         └─────────► internal/desk ─► internal/core/...
+        └────────────────────────┘
 ```
 
 | Package | What it is |
@@ -116,14 +129,23 @@ cmd/tube ──► internal/tui ──► internal/app ──► internal/core/.
 | `internal/core/termlog` | Turns what a program writes to a terminal into plain lines that are safe to draw (§13.9) |
 | `internal/core/nstest`, `packettest`, `dnstest`, `profiles/profilestest`, `sandbox/sandboxtest` | Test support: a function run inside a namespace, IP and DNS packets built by hand, test profiles and keys, a peer that plays the VPN on the device |
 | `internal/archtest` | Tests of the rules of §4.2, and the error-tag tool (`cmd/errortags`) |
+| `cmd/gtube` | `main` of gtube: the keeper's entry (§8.1), the arguments (§20.1), then the window |
+| `internal/gui` | The windows of gtube, on Glutter (§20, §21.6). `internal/gui/guitest` is the support of its tests |
+| `internal/desk` | The application behind gtube's menu window: finds the applications of the desktop, and makes, lists and removes the menu entries (§21). It imports the core and no UI library |
+| `internal/core/desktopentry` | Reads and writes `.desktop` files: groups, localized keys, the quoting and the field codes of `Exec` (§21.2). From Jailcat |
+| `internal/core/deskapps` | Finds the applications: the desktop entries of the XDG folders and the programs of `PATH`, and searches them (§21.2, §21.3). From Jailcat |
+| `internal/core/icons` | Finds an application's icon (the Icon Theme Specification) and writes the icon of a menu entry: the application's icon with Tube's logo on it (§21.5). From Jailcat |
+| `internal/core/launchers` | The menu entries that gtube made: their files, their records, installing and removing (§21.4) |
+| `assets` | The files that are built into the programs: Tube's logo, as the badge of an icon and as the icon of the tray |
 
 ### 4.2 Rules that `internal/archtest` checks
 
 1. `internal/core/...` and `internal/app` import no UI library (`charm.land/...`, `github.com/charmbracelet/...`) and not `internal/tui`; `internal/core` does not import `internal/app`.
 2. `internal/tui` imports `internal/app` and, of the core, only `clock` and `sanitize`. Nothing imports `internal/tui` but `cmd/tube`, and nothing imports a UI library but `internal/tui` and `cmd/tube`.
+13. The same for gtube: `internal/gui` imports `internal/app`, `internal/desk`, `assets` and, of the core, only `clock` and `sanitize`. Nothing imports `internal/gui` but `cmd/gtube`, and nothing imports Glutter (`github.com/rm4n0s/glutter/...`) but `internal/gui` (with the packages below it) and `cmd/gtube`. `internal/desk` imports no UI library. `cmd/gtube` and `internal/gui` import nothing of Charm, and `cmd/tube` and `internal/tui` nothing of Glutter: each program links one user interface.
 3. Only `internal/core/vpn` (with the packages below it) and `internal/core/profiles` import `github.com/rm4n0s/gopenvpn-conn/...`, in test files too; nothing imports its `vpnnet`.
 4. Nothing imports the standard library `errors`, and no file but a test calls `fmt.Errorf` (CLAUDE.md "Error handling").
-5. Nothing imports `os/exec` but `internal/core/sandbox` (which starts the keeper and the application), `internal/tui` (the editor, §13.5, and the programs of the clipboard: the one that prints it, §13.13, and the one that takes it, §13.14), test files, and the packages that only tests use (a folder whose name ends with `test`: `vpntest`, `nstest`, ...), and `internal/core/helper`, which runs only `/sbin/pfctl`, `/sbin/ifconfig`, `/usr/bin/dscl` and `/bin/launchctl`, by those paths, with an environment of its own (§19.3); `internal/archtest` checks that each `exec.Command` there names one of them as a string literal. The proof of step 8.1 (`internal/core/helper/proof`, built only with the tag `tube_mac_proof` and run once by the user with `sudo`) is the one exception: it starts the programs it tests. Tube never runs `ip`, `unshare`, `openvpn`, `sudo` or a shell.
+5. Nothing imports `os/exec` but `internal/core/sandbox` (which starts the keeper and the application), `internal/tui` (the editor, §13.5, and the programs of the clipboard: the one that prints it, §13.13, and the one that takes it, §13.14), test files, and the packages that only tests use (a folder whose name ends with `test`: `vpntest`, `nstest`, ...), and `internal/core/helper`, which runs only `/sbin/pfctl`, `/sbin/ifconfig`, `/usr/bin/dscl` and `/bin/launchctl`, by those paths, with an environment of its own (§19.3); `internal/archtest` checks that each `exec.Command` there names one of them as a string literal. The proof of step 8.1 (`internal/core/helper/proof`, built only with the tag `tube_mac_proof` and run once by the user with `sudo`) is the one exception: it starts the programs it tests. Tube never runs `ip`, `unshare`, `openvpn`, `sudo` or a shell. gtube runs no program but the keeper and the application: `internal/gui`, `internal/desk` and the packages of §21 do not import `os/exec` (a launcher that gtube writes is a file, run by the desktop).
 12. Only `cmd/tube` imports `internal/core/helper`, and every file of it builds only for macOS (`_darwin.go` or `//go:build darwin`). Nothing else checks for, or needs, uid 0.
 6. Every Go file starts with the line `// SPDX-License-Identifier: GPL-2.0-only`.
 7. Every error Tag (the first argument of `errors.New`, `errors.NewErr`, `errors.NewErrf`: a string literal or a Tag constant) is created at one place and is asserted by a test, by its route (`HasRoute("...Tag")`) or by its Tag. `scripts/error-tags.sh --untested` lists the ones that are not; `docs/ERROR-TAGS-UNTESTED.md` is the only list of exceptions, each with its reason.
@@ -140,8 +162,9 @@ cmd/tube ──► internal/tui ──► internal/app ──► internal/core/.
 | State | `$TUBE_STATE_DIR`, else `$XDG_STATE_HOME/tube`, else `~/.local/state/tube` | `tube.log`, `tube.log.1`, `state.json`, `firefox-profile/`, `thunderbird-profile/` (§8.7) |
 | Temporary | a new folder under `$XDG_RUNTIME_DIR`, else under `os.TempDir()`, one per run, removed at the end | what the namespace needs (§8.4) |
 | The helper (macOS) | root's folders, made by `--install-helper` and removed by `--uninstall-helper` (§19.3) | the helper's copy of `tube` and the launchers, its LaunchDaemon file, its socket, its settings and its log |
+| The menu entries of gtube | the user's own folders of the desktop: `$XDG_BIN_HOME` (else `~/.local/bin`), `$XDG_DATA_HOME/applications`, `$XDG_DATA_HOME/icons/hicolor/scalable/apps` (`$XDG_DATA_HOME` is `~/.local/share` when it is not set) | the launchers, the desktop entries and the icons that gtube installs (§21.4). Their records are `launchers/<name>/` of the configuration folder |
 
-- Every folder Tube makes has mode 0700 and every file mode 0600, whatever the umask. A folder that exists with wider rights is narrowed when Tube first writes into it.
+- Every folder Tube makes has mode 0700 and every file mode 0600, whatever the umask. A folder that exists with wider rights is narrowed when Tube first writes into it. The one exception is what gtube installs for the desktop (the last row): a launcher has mode 0755, a desktop entry and an icon 0644, and a folder of the desktop that is missing is made with mode 0755, because the desktop must read them; none of them holds a secret, and the rights of a folder that exists there are never changed.
 - A file is written atomically: to a temporary file in the same folder, `fsync`, rename.
 - `state.json` is what Tube remembers between two runs, and nothing that it needs: `{"version": 1, "add_folder": "/home/ada/Downloads"}`, the folder of the profile file that was added last (D24). It is written after an add; a failure to write it is logged and the add stands. When Tube starts, a file that is missing, larger than 64 KiB, not JSON, of a version that Tube does not know, or whose folder is not a clean absolute path of at most 4096 bytes that is safe to draw (§6.5), remembers nothing, and Tube starts all the same.
 - There is no lock: several Tubes may run at once, each with its own VPN connection and namespace. The store reads the folder each time it lists; when two Tubes change the same profile, the last write wins.
@@ -562,6 +585,10 @@ What Tube promises, and where it is kept:
 | A profile runs nothing | only `ovpn` parses it; script options are refused or disabled (§6.2) | a test adds a profile with `up` and sees that nothing ran |
 | The application's output cannot reach the user's terminal as it is | it is read from a pseudo-terminal and made into plain lines (§13.9) | a test writes random bytes and escape sequences and finds no control character in the lines |
 | A switch or a disconnect opens no other way | they replace or remove the tunnel behind the same device; the namespace does not change (§10) | tests that a connection inside fails after a disconnect, and during a switch that fails |
+| gtube promises the same | it runs the application through the same `internal/app`, session and namespace as `tube` (§20); only the user interface is another | the tests of the core, and one run of `gtube ping` against the real server (§16.7) |
+| A menu entry of gtube holds no secret and runs only gtube | a launcher is `exec gtube -- <application>` with every word quoted; it names no profile (§21.4) | golden files of the launcher and the entry; tests with quotes, `$`, backticks and new lines in every value |
+| gtube writes over nothing it did not make | the header and the record of §21.4 | tests that a file of someone else stops the install before anything is written, and that a remove leaves it |
+| The desktop's files cannot reach the screen, a log or an installed file as they are | a desktop entry and an icon are bounded and parsed; texts pass `sanitize.Display`; an SVG keeps no script, event attribute or outside reference (§21.2, §21.5) | tests with escape sequences in names, and with scripts and outside references in icons |
 
 Not promised: hiding from the VPN provider; protection against an application that talks to a process outside the namespace (§8.7, §17); anything about the traffic of the rest of the machine.
 
@@ -595,6 +622,13 @@ A step that says so makes a proof with `scripts/tui-proof.sh`: the real program,
 
 §19.13.
 
+### 16.7 Tests and proofs of gtube
+
+- The windows are tested with Glutter's `gluttertest`: the test pumps a widget of `internal/gui` over the fake application of `apptest` (and a fake of `internal/desk`), taps, types, and looks for widgets and texts; the clock is the test's, and the desktop (the file chooser, the tray, the notifications) is `gluttertest`'s fake one. No display is needed and no window opens. A page also has a golden image (`Tester.MatchesGolden`: the software renderer, the same on every machine), in `testdata/goldens/` of the package; a golden image that changed is opened and looked at.
+- A test that opens a real window has the build tag `tube_display` and runs only inside a headless compositor (`scripts/headless.sh`), never on the user's desktop.
+- Desktop entries, applications and icons are tested on fixtures in `testdata/` (a small `PATH`, `applications` folders, an icon theme), never on the machine's own. What gtube installs is compared with golden text files, and is written only under `t.TempDir()`: `storagetest.Isolate` also sets `XDG_DATA_HOME`, `XDG_DATA_DIRS` and `XDG_BIN_HOME` to folders of the test.
+- A proof of gtube (`scripts/gui-proof.sh`) runs the real program, isolated as `scripts/isolated.sh` does, in a headless compositor, and saves its window as a PNG in `docs/implemented-proof-images/`. It is opened and looked at.
+
 ## 17. Known limits
 
 - A program that hands its work to a process outside the namespace is not in the VPN (§8.7). The same holds for a program that asks a daemon of the machine over D-Bus or a Unix socket to do network work for it (a download service, a resolver asked over D-Bus by a program that does not use the C library's lookup).
@@ -605,7 +639,10 @@ A step that says so makes a proof with `scripts/tui-proof.sh`: the real program,
 - In the TUI the application's terminal is a dumb one that shows plain lines: a program that draws the whole screen (`vim`, `htop`, `less`) or needs every key (`ssh` to a shell with completion) is run with `--profile`, which gives it the real terminal. With `--profile` there are no tabs, and the profile cannot be switched while the application runs.
 - A password that is given with `--password` is an argument of Tube: while Tube runs, the other users of the machine can read it in the list of processes (`ps`), and the shell may keep it in its history. `--auth-file`, the question on the terminal and the remembered password have neither problem.
 - While the TUI is open, the mouse belongs to it: a drag selects and copies what is on the screen (§13.14), and the terminal's own selection works only while `Shift` is held (§13.12). More lines than the screen shows are copied one screen at a time.
-- Flatpak and Snap applications are not tested.
+- Flatpak and Snap applications are not tested. gtube lists them and makes no menu entry for them (§21.2).
+- gtube shows the application's output as plain lines, as the TUI does: an application of the menu that needs a terminal of its own (`Terminal=true`: `htop`, `vim`) can be given an entry, but a program that draws the whole screen does not work in it; that is what `tube --profile` in a terminal is for.
+- A desktop without a tray (GNOME without the AppIndicator extension) cannot hide gtube's window: closing it minimizes it (§20.6).
+- The window of the application belongs to the application: the desktop may show it under the icon of the original application, not under the entry with Tube's logo (§21.4).
 - On macOS the limits of §19.12 come on top of these.
 
 ## 18. Milestones
@@ -621,6 +658,9 @@ A step that says so makes a proof with `scripts/tui-proof.sh`: the real program,
 | M6 The TUI: the running application | v0.7.0 | The run screen: the Status, Output and Network tabs (D16, D17, D18) |
 | M7 Release | v0.8.0 | `README.md`, `docs/GUIDE.md`, `docs/SECURITY.md`, the release build, the manual checks listed for the user |
 | M8 macOS | v0.9.0 | §19: the helper, the launcher, the rules of pf, the utun device, the names; `tube firefox` on a Mac with the helper installed; the documents and the release build for macOS |
+| M9 gtube: the window | v0.10.0 | `gtube <application>`: a window to select the VPN and to keep the profiles, the application through the VPN, the run screen with its three tabs, the tray (§20) |
+| M10 gtube: the menu | v0.11.0 | `gtube`: the applications of the desktop, and menu entries that run them through Tube, with Tube's logo on their icons (§21) |
+| M11 gtube: release | v0.12.0 | The documents, `soft.toml` and the release build with gtube |
 
 ## 19. macOS
 
@@ -815,3 +855,214 @@ Both answered on 2026-11-29: "Accept both".
 
 - **Q1, the names.** Accepted (D39): the proxy for Tube's Firefox and Thunderbird, `ALL_PROXY` for the others, and a line that says the names of the rest go outside the VPN. Not proposed: (b) taking the system's resolver away from the application (`sandbox-exec`, which Apple marks as old, and which Firefox's own sandbox does not run under), so that a program that does not use the proxy finds no names at all; (c) giving the whole machine Tube's DNS servers while a run lasts, which breaks D2 ("nothing else changes").
 - **Q2, ICMP.** Accepted (D40): Tube refuses to start `ping`, `ping6`, `traceroute`, `traceroute6` and `mtr` on macOS, with `MacNoICMP`, which says why; the ICMP of other programs goes outside the VPN (it is rare in programs that are not those). Not proposed: dropping all ICMP echo of the whole machine while a run lasts.
+
+## 20. gtube: the window
+
+`gtube` is Tube with windows (D42, D43). It uses the same `internal/app` and everything below it: the profiles, the VPN connection, the namespace, the pump and the session are the ones of §5 to §12, and what §14 promises holds for an application that gtube runs. Only the user interface is another one, built with Glutter (D44) in `internal/gui`.
+
+### 20.1 The command line
+
+```
+gtube [--] <application> [arguments...]    select a VPN in a window, and run the application through it
+gtube                                      put applications in the desktop's menu, and keep the profiles (§21)
+
+      --version              print the version
+  -h, --help                 print this help
+```
+
+- The options end at the first argument that is not one; everything after it is the application and its arguments, untouched. gtube has no `--profile`: a run without a user interface is `tube --profile`.
+- `gtube` is its own keeper, as `tube` is (§8.1): `main` looks at `argv[0]` first.
+- The application is found in `PATH` first (§8.5), then the check of §8.8 runs, then the App is opened. **An error before the window** (the application is not found, the machine does not allow the namespace, a folder cannot be made) is written on standard error as `gtube: <sentence>`, and, because a program of the menu has no terminal, shown in a small window with the sentence of §12.3 and the button `Close`; gtube then ends with the status of §10 (127, 126, 125). A mistake in the arguments is status 2, on standard error only.
+- `gtube --version` prints `gtube <version>`: the version is Tube's (§11).
+- The window's application ID is `io.github.rm4n0s.gtube` (the Wayland `app_id` and the X11 `WM_CLASS`), the ID of the entry that Soft writes for gtube (§21.7). Its title is `Tube`, with the application when there is one (`Tube: firefox`).
+- The exit status: the application's, when it ran (§10); 130 when the user closed the window before an application ran, 0 when there was no application; 125 when the window could not be opened (no display: the error says so on standard error).
+- Several gtubes may run at once, each with its own window, VPN connection and namespace (§5).
+
+### 20.2 The look
+
+Material 3 as Glutter draws it, in the light or the dark colors that the desktop asks for, from Tube's violet (the color of the logo's background) as the seed. The colors say what they say in the TUI (§13.1): what is well is green (connected, received), what needs attention is amber (connecting again, a password), an error and "no network" are red, sent is blue. **Color is only an addition** here too: a state is always also a word, an error starts with `Error:`, the profile in use has a check mark and the words `in use`.
+
+Every text that comes from a profile, a server or the application was made safe by the core (§6.5, §13.9) before `internal/gui` gets it; the window draws it as plain text (no markup is read from it). A password is in a field that draws a dot for each character and never the characters (D26), and is in no other widget, no log and no error.
+
+Long work never blocks the window: every command of the App runs in a goroutine of the page's state (`State.Go`), which ends with the page, and brings its result back with `SetState`; `errors.Async` is called where the work is handed over (CLAUDE.md "Error handling").
+
+### 20.3 The pages before the application runs
+
+One window, whose pages follow one another as in the TUI (§13.2 to §13.6). With an application the first page is the profiles; `gtube` alone shows the same pages under its `Profiles` tab (§21.6), without `Connect`.
+
+**Profiles.** The title says what will happen (`Select a VPN for firefox`). A list with a row for each profile: the name, the first server (`host:port` and `udp` or `tcp`) and how many more there are, `asks for a password` or `password remembered` when the profile asks for one, and when it was last used; a broken profile shows its reason and can only be deleted. The profile that was used last is selected when the page opens. With no profile: `No profiles yet. Add an .ovpn file.`
+
+| | What it does |
+|---|---|
+| a click on a row | selects it |
+| a double click on a row, `Enter`, the button `Connect` | with an application: connect and run it (**Login** and **Connecting**, below). Without one: open the profile's page |
+| the button `Add` | the add dialog |
+| the button `Details` | the profile's page |
+| the button `Delete` | delete, after a question |
+
+**Add.** A dialog with the field **File** and the button `Browse…`, the field **Name** and the field **DNS servers**, and the buttons `Add` and `Cancel`. `Browse…` opens the file chooser of the desktop (through the portal; gtube has no list of folders of its own) with the filters `OpenVPN profiles (*.ovpn)` and `All files`, in the folder of the last add (§5, D24), and writes the chosen path in the File field; `~` in the field is the home folder. The Name field shows, as a hint, the name that the profile gets when none is typed, and the DNS field `empty: from the VPN` (§6.3). An error of the add stays in the dialog, under the fields, and nothing is added. A profile that runs scripts opens the question of §6.2, with `Add without them` and `Cancel`.
+
+**The profile's page.** What §13.4 shows: the name, every server, whether it asks for a password, the remembered user name, whether the password is remembered, the DNS servers (`from the VPN` when none is set), the files, the options that are ignored. Buttons: `Rename`, `User name`, `DNS servers` (each opens a dialog with one field; `Save` and `Cancel`), `Forget the password` (after a question; there only when one is remembered), `Delete` (after a question), `Connect` (with an application) and the arrow back. The text of a profile is not edited in gtube (D46): `tube` does that (§13.5).
+
+**Login.** For a profile that asks for a password that is not remembered (§13.6): the user name (filled with the remembered one), the password, the two marks `Remember the user name` and `Remember the password` (both on: D27), and `Connect` and `Cancel`. `Enter` in a field connects. A profile whose password is remembered connects without this page; when the server refuses a password, the page opens (again) with the error and the user name kept.
+
+**Connecting.** The profile's name, a turning circle, the seconds that have passed, and `Cancel`, which cancels the connect and goes back.
+
+When the connect fails, the error (§12.3) is shown on the profiles page, in a red line with `Error:` that the next action clears. When it succeeds, the time of use is saved, the application starts on a pseudo-terminal (§8.5, D18: 100 columns by 30 rows, `TERM=dumb`), and the run screen opens. When the application cannot be started, the error is shown on the profiles page and the VPN connection is closed.
+
+### 20.4 The run screen
+
+While the application runs (D45), the window shows:
+
+- **The first line**: the application, the profile in use, the state (`connected` and for how long, `connecting again…`, `disconnected`, `login refused`) and the rates down and up; at the right the button `Stop` (§20.6).
+- **Three tabs**, as in the TUI (§13.8 to §13.10):
+  - **Status**: the application and whether it runs; the profile and the state; the tunnel's addresses, the DNS servers in use and the MTU; for each direction the bytes and packets since the start and the rate of the last second; the dropped packets; and the events (Tube's lines of §10, with their time, the newest last). Sizes and times are written as in §13.8.
+  - **Output**: the last lines that the application printed (the plain lines of §13.9; 5000 are kept), in a font of one width. The list follows the end until the user scrolls up, and follows again when the user scrolls back to the end. Under it, a field `Type for <application>` and the button `Send`: `Enter` or `Send` writes the text and a carriage return to the application's terminal; the button `Ctrl-C` writes that key (so `ping` can be stopped). After the application ended they do nothing.
+  - **Network**: one line that says what the application has now (the profile it uses, or that it has no network and why), and the list of the profiles with the one in use marked. `Use` (or a double click) switches to the selected profile (D20): the login page first when its password is asked for, then connecting, while the profile in use stays in use; `Cancel` cancels. When it fails, the error is shown and nothing changes. `Disconnect` takes the network away, after a question (§10). Profiles are not added or changed here.
+- The window is told of every change by `App.Subscribe` (§12.2) and draws the run state again; a timer of one second keeps the times and the rates moving.
+
+### 20.5 When the window is hidden
+
+**Closing the window does not stop the application** (D45). While the application runs, gtube has an icon in the tray of the desktop: Tube's logo, with the tooltip `Tube: <application> through <profile>, <state>`.
+
+- The close button of the window hides the window: it leaves the screen and the task bar, and the application and the VPN go on. The first time in a run, a notification of the desktop says `Tube keeps <application> running. Its icon is in the tray.`
+- A click on the tray icon, or `Show Tube` of its menu, shows the window again, as it was. The menu of the icon: `Show Tube`; one line that says the state and cannot be clicked; `Disconnect` (not when the application has no network); `Stop <application> and quit` (§20.6, without another question).
+- **Without a tray** (`desktop.TrayAvailable` says so: GNOME without the AppIndicator extension), the close button minimizes the window instead, so that the task bar can bring it back; the first time, the message line of the window says why (`This desktop shows no tray icons: Tube stays minimized while <application> runs.`).
+- While the window is hidden or minimized and the state of the VPN changes to `connecting again…`, `login refused` or back to `connected`, a notification of the desktop says so (`<application> has no network: the VPN ended. Tube is connecting again.`; `<application> is connected again through <profile>.`; `<application> has no network: the VPN refused the login. Open Tube to log in again.`). A click on the notification shows the window. A notification has only texts that the core made safe, and never a secret. A desktop without notifications gets none; the failure is logged once.
+- Before an application runs, the close button ends gtube (§20.1: status 130, or 0 without an application). There is no tray icon then.
+
+### 20.6 Stopping, and the end
+
+- `Stop` on the run screen asks `<application> is still running. Stop it and quit?`; on yes, gtube stops the application (§12.4: SIGTERM, SIGKILL five seconds later) and ends when it has ended. `Stop <application> and quit` of the tray's menu does the same without the question.
+- **When the application has ended, gtube ends too** (D31), whether its window is shown, hidden or minimized, and whichever page or question is open: the VPN connection is closed, the namespace is gone (§10), the tray icon is removed, and gtube exits with the application's status. Nothing is written on the terminal but the errors of the end.
+- On SIGTERM, SIGHUP or SIGINT, gtube stops the application as `Stop` does, and ends.
+
+## 21. gtube: the menu
+
+`gtube` alone opens the window that puts applications in the menu of the desktop (D42). What it makes for an application is a **launcher**: a small program in the user's bin folder, a desktop entry, and an icon. A launcher runs `gtube <application>` (D43); it holds no profile and no secret.
+
+### 21.1 Terms
+
+| Term | Meaning |
+|---|---|
+| Application | Something that can be given a launcher: a desktop entry, or a program of `PATH` (§21.2) |
+| Launcher | What gtube installs for one application: its files (§21.4) and its record |
+| Launcher name | The name of the launcher's files, `tube-<application>` by default (`tube-firefox`). Only `[a-z0-9-]`, 1 to 64 characters, and it begins with a letter or a digit; no two launchers have the same |
+| Menu name | The name that the menu shows: the application's name and ` (Tube)` by default (`Firefox (Tube)`), 1 to 100 characters |
+| Record | What gtube remembers of a launcher: `launchers/<launcher name>/record.json` in the configuration folder (§5) |
+
+### 21.2 Finding the applications
+
+As Jailcat does (its SPEC §4), from an environment that gtube reads once when it starts (`HOME`, `PATH`, the `XDG_` variables, the locale), and never from anything else:
+
+- **Desktop entries.** Every `*.desktop` file under `$XDG_DATA_HOME/applications` and each `<dir>/applications` of `$XDG_DATA_DIRS` (`/usr/local/share:/usr/share` when it is not set), with the folders below them. The ID of an entry follows the Desktop Entry Specification (`kde-foo.desktop` for `kde/foo.desktop`); the first folder in that order wins for an ID. Only `Type=Application` entries are kept; `Hidden=true` removes an entry, and so does a `TryExec` that is not found; `NoDisplay=true` entries are listed only when `Show hidden applications` is on. Name, GenericName, Comment and Keywords are read in the locale of the user, with the fallbacks of the specification.
+- **The program of an entry** is the first word of its `Exec`, unquoted by the rules of the specification; `env VAR=… program …` is `program`; a bare name is looked up in `PATH`. An entry whose `Exec` is `flatpak run …`, or whose program is under `/snap/` or `/var/lib/snapd/`, is listed with the mark `Flatpak and Snap applications are not supported` and gets no launcher (§17). An entry whose program is not found is not listed.
+- **Programs of `PATH`.** Every regular file, or link to one, with an execute bit, in each folder of `PATH`; the first folder wins for a name, as in a shell. A program that a listed desktop entry runs is not listed twice. `tube`, `gtube` and the launchers that gtube made are not listed.
+- The entries that gtube wrote itself (they have `X-Tube-Launcher`, §21.4) are not applications: they are the launchers.
+- At most 5,000 desktop entries and 20,000 programs are read; a desktop entry is at most 1 MiB. Everything that is read from an entry is hostile text (§6.5): it passes through `sanitize.Display` before it is stored, logged or drawn, and it is written into a file only through the function that escapes for that file (§21.4).
+- The search runs when the window opens and on `Refresh`, off the UI goroutine; nothing watches the folders.
+
+### 21.3 Search
+
+One field matches the name, the generic name, the keywords, the program's name and the program's path, without case, by substring; the applications whose name begins with the text come first. Without a text the menu applications come before the programs, each sorted by name. The filters: `All`, `Menu applications`, `Programs`.
+
+### 21.4 What a launcher is made of
+
+A launcher called `tube-firefox`, for the application of `firefox.desktop`, is these files. Each is written to a temporary file in its folder and renamed over the target, the icon before the desktop entry.
+
+**The program**, `<bin>/tube-firefox`, mode 0755, where `<bin>` is `$XDG_BIN_HOME`, else `~/.local/bin`:
+
+```sh
+#!/bin/sh
+# Generated by Tube (gtube). Do not edit: change it in gtube.
+# tube-launcher: tube-firefox
+exec '/home/ada/go/bin/gtube' -- '/usr/bin/firefox' "$@"
+```
+
+- The paths of gtube (the program that makes the launcher: its own file) and of the application are absolute, resolved when the launcher is made. Every word is in POSIX single quotes. `--` ends gtube's options.
+- The arguments that the entry's `Exec` has besides its field codes (`code --unity-launch %F` has `--unity-launch`) come after the application's path, each quoted, before `"$@"`.
+- With `In the bin folder` off, the program is written to `launchers/tube-firefox/launcher` of the configuration folder instead (mode 0700), and the desktop entry runs it from there.
+
+**The desktop entry**, `$XDG_DATA_HOME/applications/tube-firefox.desktop`, mode 0644, written only with `In the application menu` on:
+
+```ini
+[Desktop Entry]
+# Generated by Tube (gtube). Do not edit: change it in gtube.
+# tube-launcher: tube-firefox
+Type=Application
+Name=Firefox (Tube)
+Comment=Browse the Web
+Exec=/home/ada/.local/bin/tube-firefox %u
+Icon=tube-firefox
+Categories=Network;WebBrowser;
+Keywords=web;browser;internet;
+Terminal=false
+StartupNotify=true
+StartupWMClass=firefox
+X-Tube-Launcher=tube-firefox
+```
+
+- `Exec` runs the program of the launcher, with the field codes of the application's own `Exec` (`%f`, `%F`, `%u`, `%U`).
+- Copied from the application's entry: Comment, GenericName, Categories, Keywords, StartupNotify. `Terminal` is always `false`: the application's terminal is the Output tab (§20.4). `MimeType` is not copied, so that a launcher never becomes the program that opens a kind of file by itself. `DBusActivatable` is not copied: the desktop must run `Exec`.
+- A desktop action (`[Desktop Action …]`) whose `Exec` runs the same program is copied, with its `Exec` rewritten to the launcher and its arguments (Firefox's "New Private Window" is `<launcher> --private-window %u`); other actions are left out.
+- A program of `PATH` without an entry gets `Categories=Utility;` and its name as the name.
+- `StartupWMClass` is the class that the application's own window reports, so that the desktop can tie that window to this entry: the `StartupWMClass` of the application's entry when it has one, else its ID without `.desktop`, else the program's name. The application's own entry can claim the same window (§17).
+- Every value is escaped by the rules of the Desktop Entry Specification, and every argument of `Exec` by its quoting rules; a value that cannot be written safely is an error (`DesktopEntryValueInvalid`), never dropped or trimmed.
+
+**The icon**, `$XDG_DATA_HOME/icons/hicolor/scalable/apps/tube-firefox.svg`, mode 0644: §21.5.
+
+**The record**, `launchers/tube-firefox/record.json` in the configuration folder (modes 0700 and 0600), written last:
+
+```json
+{"version": 1, "name": "tube-firefox", "menu_name": "Firefox (Tube)", "created": "2026-11-29T10:00:00Z",
+ "app": {"kind": "desktop", "id": "firefox.desktop", "program": "/usr/bin/firefox"},
+ "gtube": "/home/ada/go/bin/gtube", "in_menu": true, "in_bin": true,
+ "files": [{"path": "/home/ada/.local/bin/tube-firefox", "sha256": "…"}]}
+```
+
+**Whose file it is.** gtube never writes over a file that it did not make, and removes only what it made:
+
+- Before anything is written, every target is looked at. A file that is missing is written. A file that has Tube's header with this launcher's name (`# tube-launcher: <name>` in its first lines; in the icon the comment `<!-- tube-launcher: <name> -->`) is gtube's and is written over. Anything else is a conflict: the install fails with `LauncherFileExists`, which names the file, nothing is written, and the user chooses another launcher name.
+- **Remove** deletes the files of the record that still have the header, leaves a file that no longer has it (it says which, in the message), and then deletes the record's folder. A file that is already gone is not an error.
+- **Update** is an install over the launcher's own files: it is how a launcher gets a new path of gtube, a new icon, or another menu name.
+- gtube runs neither `update-desktop-database` nor `gtk-update-icon-cache`: the desktops notice new files in the user's folders themselves.
+
+A record that cannot be read, or has a version that gtube does not know, shows its launcher as broken, with the reason; it can only be removed (its folder, and no other file).
+
+### 21.5 Icons
+
+The icon of a launcher is always an SVG, written as text; nothing is rasterized to make it. It must show in librsvg (GTK, GNOME) and Qt SVG (KDE): only what both draw of SVG 1.1.
+
+- **The application's icon** is found by the Icon Theme Specification: an absolute `Icon=` path as it is; else the name in the user's theme, its parents, `hicolor`, then `/usr/share/pixmaps`; the largest size, an SVG before a PNG. The theme's name is read from the settings files of the desktop that the environment names (as Jailcat does), else it is `hicolor`.
+- **An SVG source** is parsed with `encoding/xml` and put into the new icon as a nested `<svg>` with its `viewBox`. Its `id`s, and every reference to them, get a prefix of their own, so that they cannot meet the logo's. What is not SVG 1.1 drawing is removed: `<script>`, `<foreignObject>`, animation, metadata, foreign namespaces, `on…` attributes, and every reference that leaves the file (only `data:` images and `#` references stay). A `<style>` is kept only in KDE's color-scheme form and is applied to its elements as attributes; any other `<style>` is dropped whole. A source with an internal DTD, larger than 4 MiB, or nested deeper than 128 is refused.
+- **A PNG source** (at most 4096 pixels wide or high, at most 4 MiB) is put in as a `data:image/png` image.
+- **Tube's logo** (`assets/badge.svg`: the logo of `docs/logo.svg`, round, with a white rim) lies over the lower right corner, 45% of the icon's width (the user, 2026-11-29: "on their app's logo will have the logo of tube").
+- **Without a usable icon** (none, another format, a source that is refused) the icon is a rounded square in a color that follows from the launcher's name, with the first letter of the menu name, and the logo over its corner; the window says why.
+- In gtube's window the icons are drawn with Glutter's `svg` package and its image widgets; an icon that cannot be drawn shows a plain application icon, and the error goes to the log.
+
+### 21.6 The window
+
+```
+┌──────────────────────────────────────┬──────────────────────────────────────────────┐
+│ Apps │ In the menu (2) │ Profiles    │  [icon+logo]  Firefox                        │
+│ [Search…                    ] [⟳]    │  /usr/bin/firefox                            │
+│ All  Menu applications  Programs     │                                              │
+│ ──────────────────────────────────── │  Name in the menu  [Firefox (Tube)        ]  │
+│ [ic] Firefox              in the menu│  Launcher name     [tube-firefox          ]  │
+│      firefox                         │  [x] In the application menu                 │
+│ [ic] Thunderbird                     │  [x] In the bin folder (~/.local/bin)        │
+│ [>_] curl                            │                                              │
+│ …                                    │  [ Install ]                                 │
+└──────────────────────────────────────┴──────────────────────────────────────────────┘
+```
+
+- **Apps**: the search field, `Refresh`, the filters (§21.3) and `Show hidden applications`; then the list: the application's icon (a terminal sign for a program of `PATH`), its name, its program, and `in the menu` when it has a launcher. A click selects an application and shows it on the right.
+- **In the menu (n)**: every launcher that gtube made, read from the records alone, sorted by launcher name: the launcher's icon, the menu name, the launcher name, and the marks `application not found` (the program of the record is gone) and `made by another gtube` (the record's path of gtube is not this program's, or is gone). A click shows it on the right.
+- **Profiles**: the pages of §20.3 without an application.
+- **The right side**, for the selected application or launcher: the icon as it will be installed, the name, the program; the fields `Name in the menu` and `Launcher name`; the marks `In the application menu` and `In the bin folder` (both on; at least one must be), with a line that says when the bin folder is not in `PATH`; what there is to say (`This application needs a terminal…` for `Terminal=true`, §17; why the icon is a letter, §21.5; why an application gets no launcher, §21.2). The buttons: `Install` for an application without a launcher; `Update` and `Remove` (after a question) for one that has one. An application can have several launchers, under different launcher names: `Install` with another launcher name makes another one.
+- An install, an update or a remove runs off the UI goroutine; while it runs the buttons take no click. Its error is shown on the right, in a red line with `Error:`; a success in a green line (`Installed tube-firefox: look for "Firefox (Tube)" in the menu.`).
+- The window has no tray icon, and closing it ends gtube with status 0.
+
+### 21.7 gtube in the menu
+
+`soft.toml` names gtube as a second application of the module, `./cmd/gtube`: `name = "Tube"`, the comment `Run applications through a VPN: put them in the menu, keep the profiles`, `categories = ["Network"]`, `id` and `wm-class` `io.github.rm4n0s.gtube`, `terminal = false`, `icon = "docs/logo.svg"`. The entry of `tube` (the TUI, in a terminal) stays, as `Tube (terminal)`.

@@ -6,6 +6,8 @@ This file breaks the milestones of `docs/SPEC.md` §18 into small steps. Each st
 
 **How it is written**: steps 0.1 and 0.2 are finished and stay here as a record, in a short form. Every step from 0.3 on is written out in full, so that a model with less experience of this code (Claude Sonnet 5.5 at high effort) can follow it without guessing (the user, 2026-11-25: "write the steps for Sonnet 5.5 high models"). "How the steps are written" below says how to read them.
 
+The milestones M9 to M11 (gtube; the user, 2026-11-29) were added after M7 was published. Their steps have the same parts, written shorter: they name what to build and what to test, and leave the widgets to the page of the TUI that each one mirrors and to Glutter's source.
+
 ---
 
 ## Rules
@@ -95,6 +97,12 @@ This file breaks the milestones of `docs/SPEC.md` §18 into small steps. Each st
 ### Proof methods
 
 **Method U (the TUI).** `scripts/tui-proof.sh` (written in step 5.2) builds `tube`, runs it isolated in a private tmux server, sends keys, and saves the screen as text. A proof is looked at, not compared: after making one, open the file and check it against the step's description.
+
+**Method G (gtube).** `scripts/gui-proof.sh` (written in step 9.1) builds `gtube`, runs it isolated (as `scripts/isolated.sh` does) in a headless compositor with a session bus of its own, clicks where the step says, and saves the window as a PNG. Nothing of it appears on the user's desktop. Open the image (the Read tool shows it) and check it against the step's description.
+
+**Method W (a widget).** A `gluttertest` test of `internal/gui` pumps the page over the fake application and checks it against its golden image (`Tester.MatchesGolden`); when `TUBE_PROOF_DIR` is set, the same test also writes `Tester.Screenshot()` there as `<id>-<name>.png`. Run it with `TUBE_PROOF_DIR=$PWD/docs/implemented-proof-images go test ./internal/gui -run <Test>`.
+
+**Method F (generated files).** The file is the proof: the step names the golden text files under `testdata/` to list in the entry; an icon is also rendered with `rsvg-convert -w 128 -o docs/implemented-proof-images/<file>.png <icon.svg>` and looked at.
 
 ### How the steps are written
 
@@ -2200,4 +2208,297 @@ Not shown yet, and shown in step 8.1: the device with `A A` as its addresses; th
 3. `build-release.sh` also makes `tube-<v>-darwin-arm64.tar.gz` and `-darwin-amd64` (`tar` of macOS: the flags that give fixed times and owners there; `shasum -a 256` where there is no `sha256sum`).
 4. `docs/MANUAL-CHECKS.md`: with the helper installed by the user, `tube firefox` with a real profile: a "what is my address" page shows the VPN's; a video plays; after `x` on the Network tab nothing loads; Safari, open at the same time, shows the machine's address; sleep and wake while Firefox runs.
 
-**Finish**: rules 10 to 15. **Last step of M8**: `devVersion` becomes `0.10.0-dev`; tag `v0.9.0` with the message `M8: macOS`; push. Then stop and tell the user: every step is done, and what is in `docs/MANUAL-CHECKS.md` waits for them.
+**Finish**: rules 10 to 15. **Last step of M8**: `devVersion` becomes `0.10.0-dev`; tag `v0.9.0` with the message `M8: macOS`; push. (Written before M9 was planned; done.)
+
+---
+
+## M9: gtube: the window (v0.10.0)
+
+> **Read this before any step of M9.**
+>
+> - gtube is Tube with windows (SPEC §20, D42 to D46). **Nothing below the user interface changes**: `internal/gui` is to `cmd/gtube` what `internal/tui` is to `cmd/tube`, over the same `app.Application` (`internal/app/interface.go`), and its tests use the same fake, `apptest`. Read the page of `internal/tui` that a step mirrors before writing the one of `internal/gui`: what a page does is decided there and in SPEC §13; §20 says what is different in a window.
+> - **Glutter** (CLAUDE.md "Using Glutter"). Before the first step: `docs/GUIDE.md` sections 1 to 9 and 12, `examples/todo` and `examples/tray` with their tests, in the module cache (`go list -m -f '{{.Dir}}' github.com/rm4n0s/glutter`). Before using a widget, read its `Opts` in the source (`material/`, `widgets/`); the names in these steps are what Flutter calls them, and Glutter's may differ in a detail: use the real one and say so in the entry.
+> - **Threads.** Only the UI goroutine touches widgets and states. The App's commands block: they run in `State.Go` and come back through `SetState`. `App.Subscribe` calls from the App's goroutines: the callback only posts to the binding (`binding.Post`), and the posted function reads `RunState` or asks for a new snapshot.
+> - **Tests** drive widgets with `gluttertest` over `apptest`; no display, no window, no real profile. `internal/gui/guitest` (step 9.1) makes the tester: Linux as the target platform, a fixed size, the fonts of the goldens. A test that needs the fake desktop (`Tester.FakeDesktop()`) waits with `fd.WaitFor`, never with `time.Sleep`.
+> - **Golden images** are PNGs: after `-update-goldens`, open each changed one with the Read tool and look at it. A golden image that shows a clock or a rate uses the test's clock and the fake's fixed numbers.
+> - **Never on the user's desktop**: no `go run ./cmd/gtube` outside `scripts/headless.sh` or `scripts/gui-proof.sh`. The user works on this machine.
+> - **Secrets**: the password lives in the text field's controller and in the `app.Credentials` given to the App; it is cleared when the page is left; it is never in a `Text`, a log line, an error, a golden image or a proof (a proof's password field shows dots).
+
+### Step 9.1: Glutter, and a window that says Tube
+
+**Goal**: `gtube --version` and `gtube --help` work; `gtube` opens a window with Tube's name; the architecture tests know the rules of gtube; the scripts that run it without the user's desktop exist.
+
+**Read**: SPEC D42 to D44, §3, §4.1, §4.2 (rules 5, 9 and 13), §16.7, §20.1, §20.2; `NOTICE`.
+
+**Files**: `go.mod`, `go.sum`; `cmd/gtube/main.go`, `flags.go`, `usage.go`, their tests; `internal/gui/doc.go`, `app.go`, `theme.go`, `run.go`; `internal/gui/guitest/guitest.go`; `internal/archtest/archtest.go` and its tests and fixtures; `scripts/headless.sh`, `scripts/gui-proof.sh`, `scripts/checks.sh`; `.gitignore`.
+
+**Tasks**
+
+1. `go get github.com/rm4n0s/glutter@v1.17.18`, `go mod tidy`. `CGO_ENABLED=0 go build ./...` must still pass. Look at what `go.mod` gained, and check each new module's license against `NOTICE` (BSD, MIT, ISC, or purego's Apache-2.0); anything else: stop and ask.
+2. `internal/archtest`: `github.com/rm4n0s/glutter` is an allowed dependency; rule 13 of SPEC §4.2 (Glutter only under `internal/gui/...` and `cmd/gtube`; `internal/gui` imports of the module only `internal/app`, `internal/desk`, `assets`, `internal/core/clock`, `internal/core/sanitize` and its own packages; nothing imports `internal/gui` but `cmd/gtube`; `internal/desk` and the core import no UI library; `cmd/gtube` and `internal/gui` import nothing of Charm, `cmd/tube` and `internal/tui` nothing of Glutter); rule 5 unchanged in what it allows (so `internal/gui` and `internal/desk` may not import `os/exec`). Each new refusal gets a fixture under `internal/archtest/testdata` and a row of the table test, as the old rules have.
+3. `internal/gui`: `Options` (`Clock clock.Clock`, `AppID string`; nil and empty are the system clock and `io.github.rm4n0s.gtube`), `Result` (`Started bool`: the application was started; `Ended bool`: it ended by itself) and `Run(ctx context.Context, a app.Application, opts Options) (Result, error)`, which runs the Glutter app until the window is gone or `ctx` ends and wraps Glutter's error once (`TagRunFailed = "GuiRunFailed"`). `NewApp(a app.Application, clk clock.Clock, opts ...AppOpts) *App` is the root widget: a `MaterialApp` with the title `Tube`, the light and the dark theme of `theme.go` (Material 3, seed: the violet of the background of `docs/logo.svg`, no debug banner, and for now a home that shows `Tube` and, with an application, `Select a VPN for <application>` (from `Snapshot().Target`; the real page is step 9.2).
+4. `theme.go`: `Colors` for what SPEC §20.2 names (good, attention, bad, sent, received, dim), one set for light and one for dark, read with `colorsOf(bc)`.
+5. `cmd/gtube`: `main` is the keeper first (`sandbox.IsKeeper()`), then `run(ctx, args, env, stdout, stderr) int`. `flags.go` parses `--version`, `-h`/`--help`, `--`, and takes the rest as the application (an option that gtube does not have is status 2, `GtubeUnknownOption`, with the option in the metadata only when it is safe: never a value). `--version` prints `gtube <app.Version()>`. For now `run` opens `app.Open` with the arguments and runs `gui.Run`; the checks before the window and the error window are step 8.4.
+6. `internal/gui/guitest`: `New(t, opts ...Opts) *gluttertest.Tester` with the Linux target platform (as `examples/tray`'s test does; find out there whether it needs `-tags debug_mode`, and if it does, give the tests of `internal/gui` that tag in `scripts/checks.sh` and in CLAUDE.md "Commands"), a view of 1000x700, and a monospace font for the Output tab's goldens when Glutter bundles none (then add one that Glutter's module already has; no new module).
+7. `scripts/headless.sh -- <command>`: runs the command in a headless sway (`WLR_BACKENDS=headless`, `WLR_RENDERER=pixman`, a configuration of its own that floats every window, a private `XDG_RUNTIME_DIR`, `DISPLAY` unset) on a private session bus (`dbus-run-session`), and stops sway afterwards; exit status of the command, 2 without sway (it says `sudo dnf install sway grim`), 3 when sway did not start. Take Jailcat's `scripts/headless-wayland.sh` as the model (sway only).
+8. `scripts/gui-proof.sh <out.png> [--config <dir>] [--size 1000x700] [--wait <seconds>] [--click X,Y | --double-click X,Y | --sleep <seconds>]... -- [gtube arguments]`: builds gtube, runs it under `scripts/headless.sh` with the folders of `scripts/isolated.sh` (same variables, plus `XDG_DATA_DIRS` and `XDG_BIN_HOME` inside the temporary root, `GLUTTER_RENDERER=soft`), does the clicks with `swaymsg seat seat0 cursor set` and `cursor press/release button1`, saves the window with `grim`, and stops gtube (`timeout -k`, its own process group).
+9. `scripts/checks.sh`: after the tests without cgo, `tests of gtube that open a window` (`scripts/headless.sh -- go test -tags tube_display ./internal/gui/... ./cmd/gtube/...`), skipped with a line when sway is not installed.
+
+**Tests**
+
+- `cmd/gtube`: the table of the flags (`--version`, `--help`, `--`, an unknown option by its route `parseFlags.GtubeUnknownOption`, the application and its arguments untouched).
+- `internal/archtest`: every new refusal, on fixtures; the real module passes.
+- `internal/gui`: `TestTheAppShowsWhatItWillDo` (with and without an application); `TestGoldenHome` (light and dark).
+- `cmd/gtube`, tag `tube_display`: `TestTheWindowOpensAndEndsOnSIGTERM`: the built gtube, isolated, in the headless compositor, has a window (`swaymsg -t get_tree` has the app ID `io.github.rm4n0s.gtube`), and ends within five seconds of SIGTERM with no process left.
+
+**Proof**: method G `9.1-window.png` (`scripts/gui-proof.sh docs/implemented-proof-images/9.1-window.png -- ping -c 1 127.0.0.1`): a window with `Tube` and `Select a VPN for ping`.
+
+**Finish**: rules 10 to 15.
+
+### Step 9.2: The profiles page
+
+**Goal**: gtube lists the profiles, selects one and deletes one; the pages have their frame, and a command of the App has its one way to run.
+
+**Read**: SPEC §12.1, §12.2, §12.3, §13.2, §20.2, §20.3 (Profiles); `internal/tui/page_profiles.go`, `list.go`, `question.go`.
+
+**Files**: `internal/gui/work.go`, `shell.go`, `page_profiles.go`, `question.go`, `units.go`, their tests, `testdata/goldens/`.
+
+**Tasks**
+
+1. `work.go`: `run(s goer, work func(ctx context.Context) error, done func(err error))`, where `goer` is what a state has (`Go`, `SetState`): it calls `errors.Async` **in the caller's frame** (so `run` takes the already made hand-off: write it as `handOff := errors.Async(func() error { return work(ctx) })` in the page's method, and a small `start(s, handOff, setCtx, done)`; choose the shape that keeps the page's method as the first frame of the route, and test exactly that, below). `done` runs inside `SetState`.
+2. `shell.go`: `Shell`, the stateful widget under the `MaterialApp`: it holds the `app.Application`, the clock, the last `app.Snapshot`, the message line (a message, or an error with `Error:`), and which page is shown; it subscribes to the App (`Subscribe`, posting to the binding) and loads the snapshot again after every change; it unsubscribes in `Dispose`. Pages are widgets that get the snapshot and callbacks; the Shell is the only state that talks to the App. An error is shown with `app.Explain`.
+3. `page_profiles.go`: SPEC §20.3 "Profiles": the title line, the list (a `ListView` of rows: name, server and `+n`, `asks for a password` or `password remembered`, last used as the TUI writes it: move `relativeTime` and the units that both need to a place both can import only if it is already in `internal/app`; else write `units.go` here with the same texts and the same tests), the selected row (also a check icon: color is only an addition), the buttons `Connect` (only with an application; step 9.4 gives it its work), `Add` (step 9.3), `Details` (step 9.3), `Delete`. A broken profile shows its reason and allows only `Delete`. The profile that was used last is selected first. Double click and `Enter` are `Connect`, or `Details` without an application.
+4. `question.go`: `ask(bc, text, yes string) <-chan bool`: an `AlertDialog` with the text, the button of the answer (`Delete`) and `Cancel`. Delete: `Delete the profile "work"? Its files are removed.`, then `App.DeleteProfile`.
+
+**Tests** (each over `apptest`): the list shows what the snapshot has (three profiles, one that asks for a password, one broken); the last used is selected; a tap selects; delete asks, `Cancel` deletes nothing, `Delete` calls the App and the row is gone; an error of the App is shown with `Error:` and cleared by the next tap; no profile shows the empty text; `TestTheErrorOfACommandStartsAtThePage` (the route begins at the page's method and has nothing of Glutter or of the goroutine before it); goldens: `profiles`, `profiles-empty`, `profiles-question`, light, and `profiles` dark.
+
+**Proof**: method W `9.2-profiles.png`.
+
+**Finish**: rules 10 to 15.
+
+### Step 9.3: Adding and changing profiles
+
+**Goal**: everything of the profiles that SPEC D46 names is done in gtube's window.
+
+**Read**: SPEC §6.2, §6.3, §6.6, §13.3 (the fields, not the list of folders), §13.4, §20.3 (Add, the profile's page); `internal/tui/page_add.go` (how the question about scripts and the DNS error go), `page_profile.go`.
+
+**Files**: `internal/gui/dialog_add.go`, `page_profile.go`, `dialog_field.go`, their tests, goldens.
+
+**Tasks**
+
+1. `dialog_add.go`: the dialog of SPEC §20.3. `Browse…` calls `desktop.OpenFiles` (title `Add an OpenVPN profile`, the two filters, `CurrentFolder` from `Snapshot.AddFolder`) in `State.Go` and writes the path into the File field. `Add` calls `App.AddProfile(ctx, path, name, dns, false)`; `~/` is expanded by the App already (check; if the TUI does it, do the same here). While the add runs the buttons are off. On `app.IsRunsScripts`, the question (`This profile runs scripts (<options>). Tube never runs them, and sets the DNS of the application itself. Add it without them?`) and then the add with `withoutScripts`. An error stays in the dialog. On success the dialog closes, the message line says `Added "<name>".`, and the new profile is selected.
+2. `page_profile.go`: SPEC §20.3 "The profile's page", pushed over the profiles page (a route of the navigator, with the arrow back). `Rename`, `User name`, `DNS servers` open `dialog_field.go` (one field, filled with the current value, `Save` and `Cancel`; an error of the App stays in the dialog); `Forget the password` and `Delete` ask first; after a delete the page closes.
+3. Every text that the page shows comes from the snapshot; the page shows of a profile only what SPEC §6.4 and §13.4 list.
+
+**Tests**: an add with the file chooser (`fd.AnswerFileChooser`), with a typed path, cancelled; the chooser opens in the folder of the last add; DNS servers that are not valid show the App's error and add nothing; the question about scripts, yes and no; rename, user name, DNS, each saved and each cancelled; forget the password only when one is remembered; delete from the page; goldens: `add`, `add-error`, `profile`, `profile-rename`.
+
+**Proof**: method W `9.3-add.png`, `9.3-profile.png`.
+
+**Finish**: rules 10 to 15.
+
+### Step 9.4: Login, connecting, and the application
+
+**Goal**: selecting a profile in gtube connects it and starts the application; the errors before the window have a window.
+
+**Read**: SPEC §6.6, §8.5, §8.8, §10 (the statuses), §13.6, §20.1, §20.3 (Login, Connecting); `internal/tui/page_login.go`, `page_connecting.go`, `cmd/tube/main.go` (`run`, `runTUI`).
+
+**Files**: `internal/gui/page_login.go`, `page_connecting.go`, `page_error.go`, `shell.go`, `run.go`; `cmd/gtube/main.go`; their tests, goldens.
+
+**Tasks**
+
+1. `page_login.go`: SPEC §20.3 "Login". The password field has `ObscureText`; its controller is cleared and disposed when the page is left. `Connect` gives `app.Credentials` and `app.Remember` as the TUI does.
+2. `page_connecting.go`: the name, a `CircularProgressIndicator`, the seconds from the clock (a ticker of the Shell, one a second, started here and stopped when the page is left), `Cancel` (cancels the context of the connect).
+3. The Shell's connect: as `internal/tui` does it (read `Model.connect` and what follows a `connectedMsg`): no credentials for a profile that needs none or has a remembered password; the login page first for one that asks; `app.IsAuthFailed` goes (back) to the login page with the error and the user name kept; any other error to the profiles page. After a connect that worked: `App.Start`; when it fails, the error is shown on the profiles page (the App closes the connection: check `App.Start`, and if it does not, ask before changing `internal/app`). When it worked, the Shell shows the run screen: for this step a placeholder that says `<application> is running through <profile>.`, and `Result.Started` is true.
+4. When the run state says that the application has ended, the Shell ends the Glutter app (`binding.ExitApplication`), and `Run` returns `Result{Started: true, Ended: true}` (SPEC §20.6; the tray and `Stop` are step 9.6).
+5. `cmd/gtube/main.go`: as `cmd/tube`'s `run` without `--profile`: `sandbox.LookPath`, `sandbox.Check`, `app.Open` (`Options.Lines` nil: the lines are the events), `gui.Run`, then `App.Finish` when the application was started, and the statuses of SPEC §20.1. An error before the window: `gtube: <app.Explain(err)>` on standard error, then `gui.RunError(ctx, sentence, opts)`, a window of its own (`page_error.go`: the sentence and `Close`), then the status of `app.ExitCode(err)`. When that window cannot open either, the status stands.
+6. SIGTERM, SIGHUP and SIGINT end `gui.Run` through its `ctx`; `Finish` then stops the application.
+
+**Tests**: a profile without a password connects and starts (the fake's calls, in order); one that asks shows the login page, the two marks give the right `Remember`; the password is in no `Text` of the tree after typing (walk the tree) and the field is cleared after the page; a refused login comes back with the error and the user name; `Cancel` on connecting cancels the context; a failed start shows the error; the application's end ends the app; `cmd/gtube`: an application that is not found is 127 and its sentence is on standard error (the error window is given as a function that the test replaces); goldens: `login`, `login-error`, `connecting`, `error-window`.
+
+**Proof**: method W `9.4-login.png`, `9.4-connecting.png`.
+
+**Finish**: rules 10 to 15.
+
+### Step 9.5: The run screen
+
+**Goal**: while the application runs, the window shows the connection and its traffic, the output, and the other profiles, as the TUI's three tabs do.
+
+**Read**: SPEC §10, §12.4, §13.8, §13.9, §13.10, §20.4; `internal/tui/run_screen.go`, `tab_status.go`, `tab_output.go`, `tab_network.go`.
+
+**Files**: `internal/gui/page_run.go`, `tab_status.go`, `tab_output.go`, `tab_network.go`, `shell.go`, their tests, goldens.
+
+**Tasks**
+
+1. `page_run.go`: the first line of SPEC §20.4 and a `TabBar` with `Status`, `Output`, `Network`. The Shell reads `App.RunState()` on every change and on the tick of one second, and gives it to the page. `App.ResizeOutput(100, 30)` once, when the screen opens.
+2. `tab_status.go`: the rows of SPEC §20.4 "Status"; the units of step 9.2; the events in a list that follows its end.
+3. `tab_output.go`: a `ListView` built over `App.OutputLen` and `App.OutputRange` (only the lines that are shown are fetched), in the monospace font, following the end until the user scrolls up; the field and `Send` (`App.Input` with the text and `\r`), `Ctrl-C` (`App.Input([]byte{3})`). An error of `Input` is shown in the message line.
+4. `tab_network.go`: the line of what the application has, the list of the profiles with the one in use marked, `Use` (the Shell's switch: `App.Switch`, with the login page when it is needed, as step 9.4's connect; the page under it stays the run screen), `Disconnect` after the question `Take the network away from <application>? It keeps running without one.` (`App.Disconnect`).
+
+**Tests**: the first line for each state; the Status tab's numbers from the fake's run state; the Output tab shows the fake's lines, follows new ones, and stops following when scrolled up; `Send` and `Ctrl-C` write the right bytes; nothing is written after the application ended; `Use` on another profile calls `Switch` and shows the error of one that failed; `Disconnect` asks; goldens: `run-status`, `run-status-reconnecting`, `run-output`, `run-network`, and `run-status` dark.
+
+**Proof**: method W `9.5-status.png`, `9.5-output.png`, `9.5-network.png`.
+
+**Finish**: rules 10 to 15.
+
+### Step 9.6: The tray, and the end
+
+**Goal**: closing the window sends it to the tray while the application runs; `Stop` stops the application; gtube ends with it. `gtube ping` works end to end against a real server.
+
+**Read**: SPEC §10, §13.11, §20.5, §20.6, §16.3, §16.7; Glutter's `examples/tray` and `desktop/tray.go`, `desktop/notifications.go`.
+
+**Files**: `assets/embed.go`, `assets/tray.png`, `assets/README.md`; `internal/gui/tray.go`, `shell.go`, `page_run.go`; `cmd/gtube/e2e_server_test.go` (tags `tube_server` and `tube_display`); `scripts/checks.sh`; `internal/app/version.go`; `docs/MANUAL-CHECKS.md`; tests, goldens.
+
+**Tasks**
+
+1. `assets`: package `assets` with `TrayIcon() []byte` (a PNG of Tube's logo, 64 pixels, made once with `rsvg-convert -w 64 -h 64 docs/logo.svg`; the README says how, so that it can be made again) and a test that it decodes to 64x64. archtest: `assets` imports nothing of the module.
+2. `tray.go`: while the run state says that the application runs, the Shell is wrapped in `desktop.NewSystemTray` with the icon, the tooltip and the menu of SPEC §20.5; the lines of the menu follow the run state. `desktop.TrayAvailable` is asked once, in `State.Go`, when the run screen opens.
+3. Closing (an `AppLifecycleListener`'s `OnExitRequested`, as `examples/tray`): before the application runs, exit; while it runs, hide the window when there is a tray, minimize it when there is none (the message of §20.5, once); after `Stop` was confirmed or the application ended, exit.
+4. Notifications (SPEC §20.5): the first hide of a run; and, while the window is hidden or minimized, the changes of state that §20.5 names. Each is `desktop.ShowNotification` in `State.Go`, with the action that shows the window. A failure is logged once (the Shell gets a `*slog.Logger` in its options; nil logs nothing).
+5. `Stop` on the run screen: the question, then `App.Stop`; the window ends when the run state says the application ended (step 9.4, task 4).
+6. `e2e_server_test.go`: under `scripts/vpn-ns.sh` and `scripts/headless.sh` together, the built gtube runs `ping -c 2 <the server's tunnel address>` with the test profile of `vpntest`: the test double-clicks the profile's row with `swaymsg`, waits for gtube to end, and expects status 0 and no process left. When sway cannot run inside the namespace of `vpn-ns.sh`, say so in the entry, keep the test for a machine where it can, and add the manual check.
+7. `docs/MANUAL-CHECKS.md`: `gtube firefox` with a real provider (the window, the tray on a desktop that has one, the minimized window on GNOME without the extension, the notifications, `Stop`).
+
+**Tests**: closing before the application runs ends the app; while it runs, the window is hidden and nothing exits (with a tray), minimized (without one); the tray's menu for each state; `Show Tube` and a click on the icon bring the window back; `Disconnect` and `Stop <application> and quit` of the menu call the App; the notifications: the first hide, each change of state while hidden, none while the window is shown, and no text of one has a secret; `Stop` asks and stops; goldens: `run-stop-question`.
+
+**Proof**: method G `9.6-run.png`: the real gtube in the headless compositor, running `ping` against the test server (inside `scripts/vpn-ns.sh`), on its Status tab. When task 6 could not run there, method W `9.6-stop.png` instead, and the entry says why.
+
+**Finish**: rules 10 to 15. **Last step of M9**: `devVersion` becomes `0.11.0-dev`; tag `v0.10.0` with the message `M9: gtube: the window`; push.
+
+---
+
+## M10: gtube: the menu (v0.11.0)
+
+> **Read this before any step of M10.**
+>
+> - gtube without an application is Jailcat's idea for Tube (SPEC §21, D42, D47, D48): the applications of the desktop, and for the ones the user chooses a launcher (a program, a desktop entry, an icon with Tube's logo) that runs `gtube <application>`.
+> - **The code comes from Jailcat** (`github.com/rm4n0s/jailcat`, BSD-3-Clause, the user's; `NOTICE` names it). Get it with `gh repo clone rm4n0s/jailcat <a folder of the session's scratchpad>` and read it there; never read another copy of it on this machine. A package is **taken and changed**, not imported: every file gets Tube's SPDX line, Tube's rules (CLAUDE.md "Error handling" with errors v0.3.1: one Tag one place, every Tag with a route test; no `fmt.Errorf`; no `os/exec`), Tube's names, and loses what is only firejail's (the firejail wrapper of an `Exec`, `firecfg`'s links, the random icon's seed, the builds). Its tests and fixtures come with it and are changed the same way. Where Jailcat's code and SPEC §21 disagree, §21 wins; say what you changed in the entry.
+> - **The environment** is read once, by `cmd/gtube`, and passed down as a `storage.Env`; no package below calls `os.Getenv` or `os.UserHomeDir`, and tests give an environment that points into `testdata/` or `t.TempDir()`. Nothing in a test reads `/usr/share/applications`, the machine's icons or the real `PATH`, and nothing writes under the real home.
+> - **Hostile text**: a desktop entry and an icon of the machine are files that anything installed could write. Sizes are bounded, texts pass `sanitize.Display` before they are stored in a snapshot, and every value that is written into a file goes through the one function that escapes for that format (SPEC §21.4), with the tests CLAUDE.md "Security" lists.
+
+### Step 10.1: Desktop entries
+
+**Goal**: `.desktop` files are read and written by the rules of the Desktop Entry Specification.
+
+**Read**: SPEC §21.2, §21.4 (the desktop entry); Jailcat's `internal/desktopentry` and its tests.
+
+**Files**: `internal/core/desktopentry/` (from Jailcat: `doc.go`, `entry.go`, `parse.go`, `value.go`, `exec.go`, `fileid.go`, `write.go`, their tests and `testdata`).
+
+**Tasks**: take the package; keep its API unless a rule of Tube forbids it; the limit of 1 MiB for a file; the Tags get the names Jailcat gave them when they are free in Tube, each made in one place, each with a route test (`errtest.Route`); a value that cannot be written is `DesktopEntryValueInvalid`.
+
+**Tests**: Jailcat's, moved to Tube's helpers; plus what CLAUDE.md "Security" asks of the writer (spaces, quotes, `$`, backticks, new lines, `%`, names that are not ASCII) when Jailcat's tests do not have it.
+
+**Finish**: rules 10 to 15.
+
+### Step 10.2: The applications of the desktop
+
+**Goal**: the desktop entries and the programs of `PATH` are found and searched.
+
+**Read**: SPEC §21.1 to §21.3; Jailcat's `internal/apps` and `internal/xdg`.
+
+**Files**: `internal/core/deskapps/` (from Jailcat's `apps`: `apps.go`, `desktop.go`, `binaries.go`, `command.go`, `lookup.go`, `search.go`, `dirs.go`, tests, `testdata`); `internal/core/storage/storagetest` (isolates `XDG_DATA_HOME`, `XDG_DATA_DIRS`, `XDG_BIN_HOME` too).
+
+**Tasks**: `dirs.go`: `Dirs` (the applications folders in their order, the icon folders, the bin folder, the user's applications and icons folders, `PATH`'s folders) and `Resolve(env storage.Env) (Dirs, error)`; `Scan(ctx, dirs, locale) ([]App, error)` with the rules and the limits of SPEC §21.2 (no firejail wrapper; the Flatpak and Snap mark; Tube's own entries, `tube` and `gtube` left out); `App` has what §21.4 needs of the entry (the fixed arguments and the field codes of `Exec`, the actions, the `StartupWMClass`), every text safe to draw; `Search(apps, text, filter)` of §21.3.
+
+**Tests**: Jailcat's on its fixtures, changed; an entry of 2 MiB is skipped; a name with an escape sequence comes out safe; Tube's own entries and programs are not listed; the limits.
+
+**Finish**: rules 10 to 15.
+
+### Step 10.3: Icons with Tube's logo
+
+**Goal**: the icon of an application is found, and the icon of a launcher is written: the application's icon with Tube's logo on its corner.
+
+**Read**: SPEC §21.5; Jailcat's `internal/icons` and `assets`.
+
+**Files**: `internal/core/icons/` (from Jailcat: `lookup.go`, `theme.go`, `ini.go`, `current.go`, `compose.go`, `sanitize.go`, `svgnode.go`, `cssclass.go`, tests, `testdata`); `assets/badge.svg`, `assets/embed.go`, `assets/README.md`.
+
+**Tasks**: `assets/badge.svg`: Tube's logo for a corner, made from `docs/logo.svg` by hand (its drawing inside a circle with a white rim; `viewBox="0 0 64 64"`; only SVG 1.1; ids that begin with `tube-badge-`), and `assets.Badge() []byte`. The package: Jailcat's lookup and compose, with the badge at 45% over the lower right corner, the comment `<!-- tube-launcher: <name> -->` as the first child of the root (SPEC §21.4), and the letter icon of §21.5 in place of Jailcat's random icon (the color from a hash of the launcher's name, out of a fixed palette). `Compose(ctx, source Source, badge []byte, name, letter string) (svg []byte, note string, err error)`: `note` says why the icon is a letter.
+
+**Tests**: Jailcat's (goldens of composed SVGs as text; scripts, event attributes, external references and foreign elements removed; id clashes; the limits), changed for the new badge; the letter icon is the same for the same name; every golden is rendered once with `rsvg-convert` in the proof.
+
+**Proof**: method F `10.3-icon-svg.png`, `10.3-icon-png.png`, `10.3-icon-letter.png` (the three goldens rendered at 128 pixels): Tube's logo is on the lower right corner of each.
+
+**Finish**: rules 10 to 15.
+
+### Step 10.4: Launchers
+
+**Goal**: a launcher is installed, listed, updated and removed, and gtube never touches a file that is not its own.
+
+**Read**: SPEC §5, §21.1, §21.4; Jailcat's `internal/install` (`files.go`, `check.go`, `desktop.go`, `uninstall.go`) and `internal/firejail/launcher.go`, `shellquote.go`, for the way, not the code.
+
+**Files**: `internal/core/launchers/` (`doc.go`, `name.go`, `shellquote.go`, `script.go`, `entry.go`, `record.go`, `install.go`, `remove.go`, tests, `testdata` with golden files).
+
+**Tasks**
+
+1. `name.go`: `DefaultName(app deskapps.App, taken func(string) bool) string` (`tube-` and the program's name brought down to `[a-z0-9-]`, with `-2`, `-3` when taken), `CheckName` (`LauncherNameInvalid`), `DefaultMenuName`, `CheckMenuName` (`LauncherMenuNameInvalid`).
+2. `script.go`: `Script(name, gtube, program string, args []string) ([]byte, error)`: the text of SPEC §21.4, every word through `shellquote.go`; a word with a NUL or a new line is `LauncherWordInvalid`. `entry.go`: `Entry(spec Spec, app deskapps.App) (desktopentry.Entry, error)` by the rules of §21.4 (what is copied, what never is, the actions, `StartupWMClass`, `X-Tube-Launcher`).
+3. `record.go`: `Record`, `Store` (`Open(storageDir string)`), `List(ctx) ([]Record, error)` (sorted; a broken one with its reason), read and written with `internal/core/storage` (modes 0700 and 0600, atomic).
+4. `install.go`: `Spec` (name, menu name, in the menu, in the bin folder, the path of gtube), `Install(ctx, dirs deskapps.Dirs, app deskapps.App, icon []byte, spec Spec) (Record, error)`: the checks of "Whose file it is" before any write (`LauncherFileExists`, with the path), then the icon, the program, the desktop entry, the record, each atomically with the modes of SPEC §5; a folder of the desktop that is missing is made with 0755 and one that exists is not changed. A failure in the middle removes what this call wrote.
+5. `remove.go`: `Remove(ctx, rec Record) (left []string, err error)`.
+
+**Tests**: golden files of the program and of the entry for `firefox.desktop`, for an entry with fixed arguments and actions, and for a program of `PATH`; names with spaces, quotes, `$`, backticks, `%` and letters that are not ASCII in every place they can be; the modes of every file and folder; a file of someone else is never written over (the program, the entry, the icon; nothing is written at all); an update writes over its own files; remove deletes only files with the header and says which it left; a broken record; no file is left after a failed install; every Tag by its route.
+
+**Proof**: method F: the golden program and entry of `firefox.desktop`, listed in the entry.
+
+**Finish**: rules 10 to 15.
+
+### Step 10.5: The desk
+
+**Goal**: one object gives gtube's menu window what it draws and does, without a UI library.
+
+**Read**: SPEC §21; `internal/app` (how `App`, `Snapshot`, `Subscribe` and `Explain` are built: the desk is its sibling).
+
+**Files**: `internal/desk/` (`doc.go`, `desk.go`, `snapshot.go`, `commands.go`, `interface.go`, `explain.go`, tests); `internal/desk/desktest/` (a fake with fixed applications, launchers and icons, for the window's tests); `internal/app/explain.go` only if the sentences of the new Tags belong there (decide by reading it; the guide test of step 7.1 must keep passing).
+
+**Tasks**: `desk.Open(ctx, Options{Env, Clock, Gtube string})`; `Desk` implements `desk.Desktop`: `Scan(ctx) error` (off the caller's goroutine is the caller's business; it replaces the list), `Snapshot() Snapshot` (the applications of §21.3's search with their marks, the launchers with theirs, whether the bin folder is in `PATH`, the path of the bin folder as the window shows it), `Search(text, filter, hidden) []App`, `Icon(ctx, appID) (Icon, error)` and `LauncherIcon(ctx, app, name, menuName) (svg []byte, note string, err error)` (what the window draws: the application's own icon, and the icon as it will be installed), `Defaults(appID) (name, menuName string)`, `Install(ctx, appID string, spec Spec) error`, `Remove(ctx, name string) ([]string, error)`, `Subscribe`. `Gtube` is the path of the running program (`os.Executable` in `cmd/gtube`; the tests give one). A sentence for each new Tag (`LauncherFileExists`: `"<path>" is already there and gtube did not make it. Choose another launcher name.`).
+
+**Tests**: a scan over fixtures and the snapshot it gives; install, update and remove through the desk, into `t.TempDir()`; the marks `in the menu`, `application not found`, `made by another gtube`; the sentences; the fake's own test.
+
+**Finish**: rules 10 to 15.
+
+### Step 10.6: The menu window
+
+**Goal**: `gtube` alone shows the applications, installs and removes launchers, and keeps the profiles.
+
+**Read**: SPEC §20.1, §21.6, §21.7; Jailcat's `internal/ui/applist.go`, `approw.go`, `appicon.go` for the way.
+
+**Files**: `internal/gui/menu.go`, `menu_apps.go`, `menu_installed.go`, `menu_pane.go`, `appicon.go`, `shell.go`, `run.go`; `cmd/gtube/main.go`; `internal/app/version.go`; `docs/MANUAL-CHECKS.md`; tests, goldens.
+
+**Tasks**
+
+1. `gui.Options` gets `Desk desk.Desktop`; without an application the Shell shows `menu.go`: three tabs, `Apps`, `In the menu (n)`, `Profiles` (the pages of step 9.2 and 9.3, as they are without an application).
+2. `menu_apps.go`: SPEC §21.6 "Apps": the search field (searches as the user types), `Refresh` (`Scan` in `State.Go`, with a line that says `Looking for applications…`), the filters, `Show hidden applications`, the list (`ListView` builder; `appicon.go` draws an icon with Glutter's `svg` package or an image widget, in a cache scope, and a plain sign when it cannot).
+3. `menu_installed.go`: the launchers and their marks.
+4. `menu_pane.go`: the right side of §21.6: the icon as it will be installed (`LauncherIcon`, asked again when the launcher name or the menu name changes, not on every key: after the field is left or 300 ms of the clock), the fields with the desk's defaults, the two marks, the notes, `Install`, `Update`, `Remove` (question: `Remove "Firefox (Tube)" from the menu? The application itself stays.`), the green and the red line.
+5. `cmd/gtube`: without an application, `desk.Open` with the environment and `os.Executable`, no `sandbox.Check` (nothing runs), and status 0 when the window is closed.
+6. `docs/MANUAL-CHECKS.md`: on the real desktop: install a launcher for Firefox, find `Firefox (Tube)` in the menu with the logo on its icon, start it, select a VPN; remove it again.
+
+**Tests** (over `desktest` and `apptest`): the list, the search, the filters, the hidden ones; selecting shows the pane with the defaults; install calls the desk with what the fields have and shows the green line; an error shows the red line; update and remove; the tab's count; the Profiles tab has no `Connect`; goldens: `menu-apps`, `menu-pane`, `menu-installed`, `menu-apps` dark.
+
+**Proof**: method W `10.6-menu.png`; method G `10.6-gtube.png` (the real gtube with no arguments, isolated, with `XDG_DATA_DIRS` at `scripts/testdata/desktop` (fixtures of two applications with icons), after a click on the first application): the list and the pane with the icon that has Tube's logo.
+
+**Finish**: rules 10 to 15. **Last step of M10**: `devVersion` becomes `0.12.0-dev`; tag `v0.11.0` with the message `M10: gtube: the menu`; push.
+
+---
+
+## M11: gtube: release (v0.12.0)
+
+### Step 11.1: The documents, Soft and the release build
+
+**Goal**: a user can read what gtube is, install it with Soft or from a release, and knows what it promises.
+
+**Read**: the whole SPEC §20 and §21, §14, §17; `README.md`, `docs/GUIDE.md`, `docs/SECURITY.md`, `soft.toml`, `scripts/build-release.sh`.
+
+**Files**: `README.md`, `docs/GUIDE.md`, `docs/SECURITY.md`, `docs/MANUAL-CHECKS.md`, `soft.toml`, `scripts/build-release.sh`, `internal/archtest/release_test.go`, `internal/archtest/guide_test.go`, `docs/SPEC.md` (§14: the rows of gtube), `internal/app/version.go`.
+
+**Tasks**
+
+1. `README.md`: gtube after Tube: what it is in three sentences, the two ways to start it, one proof image of each window (made by `scripts/gui-proof.sh`), how to install (`soft install github.com/rm4n0s/tube`; `go install github.com/rm4n0s/tube/cmd/gtube@latest`), what it needs (SPEC §3), `NOTICE` beside the license.
+2. `docs/GUIDE.md`: **gtube** with the headings *Putting an application in the menu*, *Starting it and selecting the VPN*, *The window while it runs, and the tray*, *Removing it again*, *What gtube writes and where* (the table of SPEC §21.4), and the sentences of the new errors (the guide test).
+3. `docs/SECURITY.md` and SPEC §14: a launcher holds no secret and runs only gtube; gtube writes over nothing it did not make; what is read from the desktop is hostile text; an icon keeps no script. Each with the test that shows it.
+4. `soft.toml`: SPEC §21.7.
+5. `scripts/build-release.sh`: the archive has `tube`, `gtube`, `LICENSE`, `NOTICE`, `README.md`; the release test expects it, and that `gtube --version` prints the version.
+6. `docs/MANUAL-CHECKS.md` is complete for gtube.
+
+**Tests**: the release test (tag `tube_release`); the guide test; read the documents once more against the code.
+
+**Finish**: rules 10 to 15. **Last step of M11**: `devVersion` becomes `0.13.0-dev`; tag `v0.12.0` with the message `M11: gtube: release`; push. Then stop and tell the user: every step is done, and what is in `docs/MANUAL-CHECKS.md` waits for them.

@@ -5,22 +5,28 @@ Guidance for Claude Code when working in this repository (Go, hosted on GitHub).
 ## Project
 Tube runs one application through a VPN, and only that application: `tube firefox` or `tube ping -c 3 example.com` opens a terminal UI where the user keeps OpenVPN profiles (`.ovpn`: add, look at, change, delete) and selects one; Tube connects to it and starts the application so that all of its network goes through the VPN, and nothing else of the machine does (the user, 2026-11-25). The TUI stays open while the application runs, with tabs for the connection and its traffic, for the application's output, and for switching to another profile or disconnecting (the user, 2026-11-25), and it closes by itself when the application has ended (the user, 2026-11-25: "when firefox or other application is closed, then close the tube too"); `tube --profile <name> <application>` runs it without a TUI, on the user's terminal. The OpenVPN client is [gopenvpn-conn](https://github.com/rm4n0s/gopenvpn-conn), the user's library; the TUI is built on Bubble Tea and Lip Gloss. It needs no root: the application runs in a private user and network namespace whose only way out is a TUN device that Tube feeds from the VPN connection, so nothing of the machine's network configuration changes. Tube was for Linux only (the user, 2026-11-25: "a CLI tool for linux"); it also runs on macOS from M8 (the user, 2026-11-29: "can you make tube work on mac ?", then "Admin helper (A)"), where a helper that runs as root, installed once by the user with `sudo tube --install-helper`, makes the device and the firewall rules, and pf picks the application's packets out by a group of its own (`docs/SPEC.md` §19). The program is `tube`, as the repository (the user, 2026-11-25).
 
+**`gtube`** is a second program of this repository: Tube with windows (the user, 2026-11-29: "a new binary called gtube that will work only on linux and will work like my other project called jailcat which means it will create apps on desktop menu based on existing apps but will run from specific vpn and on their app's logo will have the logo of tube"; "when an app (with tube logo on it) pressed, it will open a gui from tube to select the VPN before starting the app"). `gtube <application>` opens a window to select the VPN and to keep the profiles, runs the application through that VPN, shows the connection, the traffic and the output as the TUI does, and goes to the tray when its window is closed; `gtube` alone lists the applications of the desktop and makes menu entries that run them through Tube, with Tube's logo on their icons, as [Jailcat](https://github.com/rm4n0s/jailcat) does for firejail. Its windows are built on [Glutter](https://github.com/rm4n0s/glutter), the user's library. It shares everything below the user interface with `tube` (SPEC §20, §21).
+
 **`docs/SPEC.md` is the source of truth.** Read the sections that cover a task before starting it. If the code and the spec disagree, or a task needs a decision the spec doesn't make, ask instead of guessing. When a decision changes, update the spec on the same branch.
 
 ## License
 This repository is **GPL-2.0-only** (the user, 2026-11-25), because gopenvpn-conn is: a program that uses it and is distributed must be under the GPL-2.0 as a whole. `LICENSE` is the text of the GPL version 2.
 - Every Go file starts with `// SPDX-License-Identifier: GPL-2.0-only`
 - A new dependency needs a license that can be combined with GPL-2.0-only (MIT, BSD, ISC). Apache-2.0 cannot, without an exception: ask first. `vpnnet` of gopenvpn-conn brings gVisor (Apache-2.0) and is not used here
+- `NOTICE` has the one exception (the user, 2026-11-29, asked: "Glutter + NOTICE"): the Apache-2 linking exception of OpenVPN and gopenvpn-conn, given for Tube's own code too, because Glutter brings `purego` (Apache-2.0) into `gtube`. It covers that, not any other Apache-2.0 library: still ask. `tube` links nothing under Apache-2.0 (archtest keeps Glutter out of it). `NOTICE` also names what Tube is built from; a new dependency or code taken from another project is added there
 - "OpenVPN" is a trademark of OpenVPN Inc: the documentation says that Tube connects to OpenVPN servers, never that it is OpenVPN or is endorsed by it
 
 ## Commands
 - Build: `go build ./...`. Tube is cgo-free; `CGO_ENABLED=0 go build ./...` must always work
 - Build the program: `go build -o tube ./cmd/tube`, then `./tube firefox`
+- Build gtube: `go build -o gtube ./cmd/gtube` (no cgo either)
 - Test all: `go test -race ./...` (the race detector needs cgo, so this one needs a C compiler)
 - Test the cgo-free path: `CGO_ENABLED=0 go test ./...`
 - Test one package: `go test ./internal/core/profiles -run TestName -v`
 - Tests against a real OpenVPN server: `scripts/vpn-ns.sh -- go test -race -p 1 -tags tube_server ./...` (a private user and network namespace, no root; the tests start and stop `openvpn` themselves, on the loopback of that namespace; `-p 1` because the servers of two packages would share the namespace's network)
 - Update golden files: `go test ./internal/tui -run Golden -update-goldens`, then review every changed file (the golden files of the TUI are text)
+- Update the golden images of gtube: `go test ./internal/gui -run Golden -update-goldens`, then open and look at every changed PNG
+- Tests that open a real window (tag `tube_display`), only in a headless compositor: `scripts/headless.sh -- go test -tags tube_display ./internal/gui/... ./cmd/gtube/...`
 - All the checks of "Definition of done" in one command: `scripts/checks.sh`
 - Heavy commands (full test runs, lint, the tests against the real server): through `scripts/heavy.sh`, see "Memory (OOM)"; `scripts/checks.sh` does it itself
 - Vet: `go vet ./...`
@@ -29,6 +35,8 @@ This repository is **GPL-2.0-only** (the user, 2026-11-25), because gopenvpn-con
 - Run it: `go run ./cmd/tube <application> [arguments]` (it uses your real profiles)
 - Run it isolated from your profiles: `scripts/isolated.sh [--config <fixture dir>] -- go run ./cmd/tube <application> [arguments]`
 - Make a proof of the TUI: `scripts/tui-proof.sh <out.txt> ...` (docs/IMPLEMENTATION.md "Proof methods")
+- Make a proof of gtube: `scripts/gui-proof.sh <out.png> ...` (the real gtube, isolated, in a headless compositor; never on the user's desktop)
+- Run gtube isolated by hand: `scripts/isolated.sh -- go run ./cmd/gtube [<application>]` opens a window on the user's desktop: only when the user asks for it
 - After changing dependencies: `go mod tidy`
 - macOS (from step 8.2): `GOOS=darwin go build ./...` and `GOOS=darwin go vet ./...` on Linux, and on the Mac the plain `go test -race ./...`; the tests that need root: `scripts/mac-root.sh` (from step 8.4), run in the Terminal panel, where the user types the password ("Security" below); the tests against a real OpenVPN server on the Mac (from step 8.7; the server runs in the Linux VM of UTM, SPEC §19.13): `scripts/mac-vm-server.sh start` from the agent's shell (it prints a folder), then `scripts/mac-root.sh --vm <that folder>` in the Terminal panel, then `scripts/mac-vm-server.sh stop <that folder>`; the Linux tests in that VM: `scripts/linux-vm-tests.sh`
 
@@ -41,7 +49,7 @@ Before reporting a task as finished, run `gofmt` (on `cmd` and `internal`), `go 
 - `scripts/error-tags.sh --untested` prints nothing (every error Tag has a test that asserts its route; `docs/ERROR-TAGS-UNTESTED.md` is the only exception list)
 - Every new exported identifier has a doc comment, and every Go file has its SPDX line
 - Every changed golden file has been looked at, not just regenerated
-- `pgrep -a openvpn` and `pgrep -a tube` show nothing left of the task
+- `pgrep -a openvpn`, `pgrep -a tube` and `pgrep -a 'sway|gtube'` show nothing left of the task
 
 `scripts/checks.sh` runs all of them in this order and stops at the first that fails.
 
@@ -50,6 +58,11 @@ Before reporting a task as finished, run `gofmt` (on `cmd` and `internal`), `go 
 - `internal/core/...` is everything that is not UI: storage, the profiles, the VPN connection, the namespace and its TUN device, the application that is run, its pseudo-terminal and the log of its output. It never imports Bubble Tea, Lip Gloss or `internal/tui`, so it is tested without a UI
 - `internal/app/` is the application behind the TUI: it owns the core's objects and gives the TUI snapshots, commands and change events. It imports the core and no UI library
 - `internal/tui/...` is the terminal UI on Bubble Tea. It imports `internal/app`, and nothing imports it but `cmd/tube`
+- `cmd/gtube/` is the `main` package of gtube
+- `internal/gui/...` holds the windows of gtube, on Glutter. It imports `internal/app` and `internal/desk`, and nothing imports it but `cmd/gtube`
+- `internal/desk/` is the application behind gtube's menu window: the applications of the desktop and the launchers. It imports the core and no UI library
+- `internal/core/desktopentry`, `deskapps`, `icons` and `launchers` read the desktop's files and write the launchers (SPEC §21); the first three are taken from Jailcat
+- `assets/` holds the files that are built into the programs (`embed`): Tube's logo as the badge of an icon and as the icon of the tray
 - `internal/archtest/` checks the package boundaries and forbidden imports, and holds the error-tag tool
 - `docs/SPEC.md` is the specification; `docs/IMPLEMENTATION.md` is the step-by-step plan; `docs/IMPLEMENTED.md` logs finished steps; `docs/implemented-proof-images/` holds each step's proofs
 - `scripts/` holds helper scripts
@@ -61,14 +74,24 @@ Before reporting a task as finished, run `gofmt` (on `cmd` and `internal`), `go 
 - Pass `context.Context` as the first parameter of anything that does I/O (files, processes, network). Name it `ctx`
 - Tests are table-driven
 - No global mutable state and no singletons. Package-level read-only values are fine and are never reassigned
-- Prefer the standard library. Allowed dependencies: `github.com/rm4n0s/gopenvpn-conn` (v1.0.4 or newer; the packages `openvpn` and `ovpn`, not `vpnnet`), `github.com/rm4n0s/errors`, `golang.org/x/sys`, `charm.land/bubbletea/v2` and `charm.land/lipgloss/v2` (only under `internal/tui` and `cmd/tube`), and what these bring in. A step that first imports one of them adds it with `go get <module>@<version>`. Ask before adding any other
+- Prefer the standard library. Allowed dependencies: `github.com/rm4n0s/gopenvpn-conn` (v1.0.4 or newer; the packages `openvpn` and `ovpn`, not `vpnnet`), `github.com/rm4n0s/errors`, `golang.org/x/sys`, `charm.land/bubbletea/v2` and `charm.land/lipgloss/v2` (only under `internal/tui` and `cmd/tube`), `github.com/rm4n0s/glutter` (v1.17.18 or newer; only under `internal/gui` and `cmd/gtube`), and what these bring in. A step that first imports one of them adds it with `go get <module>@<version>`. Ask before adding any other
 - **No cgo**: never write `import "C"`. If a C library is ever needed, ask first
 - Linux and macOS: code that needs Linux (namespaces, TUN, netlink) is in `_linux.go` files or in packages that only build for Linux; code that needs macOS (the helper, utun, pf, the launcher) is in `_darwin.go` files or in `internal/core/helper`. What can be plain Go (the messages, the text of the rules of pf, the rewriting of addresses, the SOCKS proxy) has no OS tag, so it is tested on both. Nothing is written for a third system until the user asks
 - Only Bubble Tea's `Update` touches the TUI's model. Other goroutines (the VPN connection, the application that runs, timers) hand work over through a `tea.Msg`
+- Only the UI goroutine touches the widgets of gtube. Work runs in `State.Go` (its `ctx` ends with the state) and comes back through `SetState`; a goroutine that is not a state's hands over with the binding's `Post` ("Using Glutter")
 - Long-running work (connecting, reading a file, waiting for the application) never blocks the UI, and takes a `ctx` so it can be cancelled
 - Every goroutine and every process has an owner that stops it: when Tube returns, the VPN connection is closed, the namespace is gone and no child is left
 - When gopenvpn-conn is missing something or has a bug, work around it in Tube without stopping, mark the workaround with a `// gopenvpn-conn:` comment that says what it works around and what the library should provide instead, and list it in `docs/GOPENVPN-CONN-ISSUES.md` (create the file with the first entry; mention new entries in the report at the end of the task), so that it can be fixed in the library later
 - Read the source of a library in the Go module cache when its behavior is unclear (`go list -m -f '{{.Dir}}' github.com/rm4n0s/gopenvpn-conn`); gopenvpn-conn's `README.md` and `docs/SPEC.md` describe its use and design
+
+## Using Glutter
+- Glutter v1.17.18 or newer. The windows import one package, `m "github.com/rm4n0s/glutter/material"`; SVG images are drawn with `github.com/rm4n0s/glutter/svg`; the tray, the notifications and the file chooser are in `github.com/rm4n0s/glutter/desktop`
+- Write gtube's own widgets the way Glutter's are: `NewX(required..., opts ...XOpts) *X`, required parameters positional, optional ones in a trailing options struct, `child` and `children` last. Name a `BuildContext` `bc`, never `ctx`
+- Glutter's source is in the module cache (`go list -m -f '{{.Dir}}' github.com/rm4n0s/glutter`); read its `docs/GUIDE.md`, the part of `docs/SPEC.md` and the example (`examples/tray`, `examples/todo`) before using a part of it for the first time. Do not trust memory: it changes fast
+- A plain `go build` is a release build of Glutter; its debug hooks (`foundation.DebugMode`, `foundation.SetDebugDefaultTargetPlatformOverride`) exist only with `-tags debug_mode`. Step 9.1 finds out which of gtube's tests need the tag, and `scripts/checks.sh` then runs them with it
+- Glutter belongs to the user. When it lacks something gtube needs or has a bug, don't work around it quietly: tell the user what is missing, with a minimal example, and ask how to go on (as Jailcat's CLAUDE.md says)
+- A command that calls the App or the desk from a widget is handed over with `errors.Async` in the method that starts it (the method that the tap or the key calls), and its result runs inside `State.Go`, which brings the error back with `SetState`: the route of the error then starts at that method. `internal/gui/work.go` (step 9.2) has the one helper for it; no page starts a goroutine another way
+- No other SVG rasterizer, no other widget library, no web view
 
 ## Error handling
 Use `github.com/rm4n0s/errors` for all errors. Never use `fmt.Errorf`, and never import the standard library `errors` package: this package re-exports `errors.Is`, `errors.As`, `errors.Unwrap` and `errors.Join`, so a single import covers everything. Read `AI_GUIDE.md` of github.com/rm4n0s/errors (in the Go module cache: `go list -m -f '{{.Dir}}' github.com/rm4n0s/errors`) before writing error code.
@@ -142,6 +165,8 @@ Tube exists so that an application's traffic goes through the VPN and nowhere el
 - Everything that comes from a profile or from the VPN server (names, remotes, pushed options, messages of the server) is hostile text: bounded in size, and passed through `sanitize.Display` before it is stored in a name, logged or drawn, so no control character or escape sequence reaches the terminal or a log. What the application prints is hostile text too: the TUI draws only the plain lines that `termlog` made of it
 - A profile is only parsed, by `ovpn`: Tube never runs a command that a profile names (`up`, `down`, `script-security`, ...) and never reads a file that a profile names outside the folder it was imported from
 - `InsecureSkipVerify` and the like appear only in `_test.go` files
+- What gtube installs for the desktop (SPEC §21.4) holds no secret and no profile: a launcher only runs `gtube <application>`. Every value that goes into such a file is escaped by the one function for that format (POSIX single quotes for the launcher, the Desktop Entry Specification's rules for a desktop entry and its `Exec`, XML for the icon), each tested with spaces, quotes, `$`, backticks, new lines, `%` and names that are not ASCII; a value that cannot be written safely is an error, never dropped or trimmed. What is read from a desktop entry or an icon of the machine is hostile text: bounded, sanitized before it is drawn or logged, and an SVG keeps no script, no event attribute and no reference that leaves the file
+- gtube never writes over a file it did not make and removes only what it made (the header and the record of SPEC §21.4), and writes nowhere but Tube's folders and the user's own folders of the desktop: never `/usr`, `/etc`, a system menu, `update-desktop-database` or `sudo`
 
 ## Git and GitHub
 - Never commit or push directly to `main`; work on a branch named `feat/...` or `fix/...`
@@ -170,7 +195,10 @@ Tube exists so that an application's traffic goes through the VPN and nowhere el
 - Don't connect to a VPN server on the internet from a test, a proof or a check: they talk to servers they start themselves on the loopback of a private namespace, or, on the Mac, in the Linux VM of SPEC §19.13
 - Don't start the user's applications from a test, a proof or a check (no `firefox`, no desktop application: the user works on this desktop and sees every stray window). They run small commands of their own choosing (`ping`, a program the test builds)
 - Never look for, list, open or read files outside this project folder (no home-directory keys, profiles, configs, logs or other projects). If something outside it is needed, ask the user to provide it. Exceptions: dependency source in the Go module cache (including gopenvpn-conn's), and temporary folders your own tests and scripts create
-- Never let a test, proof or check use the user's real Tube profiles, configuration or state: Go tests isolate the folders (`storagetest.Isolate`), and scripts run the program through `scripts/isolated.sh` or `scripts/tui-proof.sh`
+- Never let a test, proof or check use the user's real Tube profiles, configuration or state: Go tests isolate the folders (`storagetest.Isolate`), and scripts run the program through `scripts/isolated.sh`, `scripts/tui-proof.sh` or `scripts/gui-proof.sh`
+- Never let a test, proof or check write into the user's real menu, bin folder or icons (`~/.local/share/applications`, `~/.local/bin`, `~/.local/share/icons`), or read the machine's own applications and icons: tests use fixtures in `testdata/` and folders under `t.TempDir()`. Never run a launcher that was installed into the real home
+- Never open a window on the user's desktop from a test, a proof or a check: gtube runs there only inside a headless compositor (`scripts/headless.sh`, `scripts/gui-proof.sh`), with a session bus of its own. Widget tests need no display at all
+- Don't let a Glutter type appear in `internal/core`, `internal/app` or `internal/desk`
 - Never let a test, proof or check listen on anything but `127.0.0.1` or `::1` (or an address inside a private namespace), or on a fixed port: ask for port 0 and read the port back
 
 ## Memory (OOM)
@@ -188,3 +216,5 @@ A run that uses too much memory is killed by the OS (exit 137) and takes the ses
 - TUI tests drive the Bubble Tea model directly (`Update` with key, mouse and window-size messages, then compare `View`) with a fake clock, a fixed color profile and the fake application of `apptest`; golden files are text, without the colors. The add page of the tests lists folders held in memory, never the machine's, and their clipboard is a function of the test, for reading and for copying, never the machine's. No terminal needed
 - Proofs of the TUI run it isolated in a private tmux server (`scripts/tui-proof.sh`), never with the user's profiles
 - Every error Tag has a route test
+- The windows of gtube are tested with `gluttertest` (`PumpWidget`, `Pump`, `Tap`, `EnterText`, finders) over the fake application of `apptest` and the fake of `internal/desk`, with the test's clock and `Tester.FakeDesktop()` for the file chooser, the tray and the notifications; no display needed. A page gets a golden image (`Tester.MatchesGolden`), which is looked at when it changes
+- Desktop entries, applications and icons are tested on fixtures in `testdata/`; what a launcher writes is compared with golden text
