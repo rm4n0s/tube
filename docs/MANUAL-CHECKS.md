@@ -292,6 +292,21 @@ go build -o gtube ./cmd/gtube
 
 Expected: (2) the entry shows the application's icon with Tube's logo over its lower right corner, without logging out; (3) a green line says `Opening <Application> through Tube: select the VPN in its window.`, and the window `Tube: <program>` opens to select the VPN, while gtube's own window stays.
 
+## Fix (2026-11-29): the launcher's icon in the tray
+
+You asked that gtube's tray icon be the icon that gtube made for the application. The tests check the pictures that gtube gives the tray; only your panel shows them. On a desktop that shows tray icons (KDE Plasma, XFCE, Cinnamon, or GNOME with the AppIndicator extension), with a launcher of Firefox in the menu (step 10.6) made by a gtube of the branch `fix/tray-launcher-icon`:
+
+```sh
+go build -o gtube ./cmd/gtube
+./gtube
+```
+
+1. Under `In the menu`, select `Firefox (Tube)` and press `Update`, so that the launcher runs this gtube.
+2. Start `Firefox (Tube)` from the menu of the desktop, connect, and close gtube's window.
+3. Then, with the launcher still there, run `./gtube ping 1.1.1.1` in a terminal, connect, and close its window.
+
+Expected: (2) the tray shows Firefox's icon with Tube's logo over its lower right corner, sharp at the size of your panel, not Tube's logo alone; its tooltip and menu are as before. (3) ping has no launcher, so its tray icon is Tube's logo.
+
 ## Step 11.1: gtube installed with Soft
 
 With [Soft](https://github.com/rm4n0s/soft) installed:

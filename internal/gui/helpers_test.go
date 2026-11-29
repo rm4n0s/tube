@@ -49,11 +49,19 @@ func open(t *testing.T, a app.Application, fake *apptest.Fake) *window {
 // fake is deskFake, and waits for the first snapshot of the application.
 func openOver(t *testing.T, a app.Application, fake *apptest.Fake, d desk.Desktop, deskFake *desktest.Fake) *window {
 	t.Helper()
+	return openWith(t, a, fake, AppOpts{Desk: d}, deskFake)
+}
+
+// openWith pumps the app over the application with the options, whose logger is the window's,
+// and waits for the first snapshot of the application. deskFake is the fake of opts.Desk, or nil.
+func openWith(t *testing.T, a app.Application, fake *apptest.Fake, opts AppOpts, deskFake *desktest.Fake) *window {
+	t.Helper()
 	ts, fd := guitest.New(t)
 	w := &window{t: t, ts: ts, fd: fd, fake: fake, clock: clock.NewFake(apptest.SampleTime), log: &bytes.Buffer{}, desk: deskFake}
 	// The log is written on the UI goroutine, which is the one of the test.
 	logger := slog.New(slog.NewJSONHandler(w.log, nil))
-	w.ts.PumpWidget(NewApp(a, w.clock, AppOpts{Logger: logger, Desk: d}))
+	opts.Logger = logger
+	w.ts.PumpWidget(NewApp(a, w.clock, opts))
 	w.until("the first snapshot", func() bool { return w.shell().loaded || w.shell().err != nil })
 	// The buttons that the snapshot turns on change their colors over a moment.
 	w.ts.PumpAndSettle()

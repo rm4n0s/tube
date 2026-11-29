@@ -50,6 +50,8 @@ type Shell struct {
 	report func(Result)
 	logger *slog.Logger
 	desk   desk.Desktop
+	// trayIcon is ShellOpts.TrayIcon.
+	trayIcon []byte
 }
 
 // ShellOpts are the optional parameters of NewShell.
@@ -64,6 +66,10 @@ type ShellOpts struct {
 	// Desk is the desk of the menu window: with it, and without an application, the shell shows
 	// the menu (docs/SPEC.md §21.6), with the profiles under its third tab.
 	Desk desk.Desktop
+	// TrayIcon is the icon of the launcher of the application, as an SVG that the desk read and
+	// cleaned: the icon of the tray in place of Tube's logo (docs/SPEC.md §20.5). nil is the
+	// logo.
+	TrayIcon []byte
 }
 
 // NewShell creates the shell over the application, with the clock of the times it shows.
@@ -72,7 +78,7 @@ func NewShell(a app.Application, clk clock.Clock, opts ...ShellOpts) *Shell {
 	if len(opts) > 0 {
 		o = opts[0]
 	}
-	return &Shell{StatefulWidget: m.NewStatefulWidgetBase(m.WidgetOpts{Key: o.Key}), app: a, clock: clk, report: o.Report, logger: o.Logger, desk: o.Desk}
+	return &Shell{StatefulWidget: m.NewStatefulWidgetBase(m.WidgetOpts{Key: o.Key}), app: a, clock: clk, report: o.Report, logger: o.Logger, desk: o.Desk, trayIcon: o.TrayIcon}
 }
 
 // CreateState creates the state of the shell.
@@ -133,7 +139,8 @@ type shellState struct {
 
 	// lifecycle hears the close button of the window, and the window getting the focus.
 	lifecycle *m.AppLifecycleListener
-	// trayIcon is Tube's logo for the tray; hasIcon says that it could be made.
+	// trayIcon is the icon of the tray: Tube's logo, then the launcher's icon once it is drawn;
+	// hasIcon says that one of them could be made.
 	trayIcon ui.WindowIcon
 	hasIcon  bool
 	// hasTray says that the desktop shows tray icons: it is asked when the run screen opens,
@@ -171,6 +178,7 @@ func (s *shellState) InitState() {
 		s.logWarn(logTrayIcon, err)
 	}
 	s.trayIcon, s.hasIcon = icon, err == nil
+	s.drawLauncherIcon()
 	// A second of the clock moves the seconds of the connecting page and the times of the run
 	// screen.
 	ticker := s.Widget().clock.NewTicker(time.Second)

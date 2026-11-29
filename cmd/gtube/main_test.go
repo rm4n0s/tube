@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -279,7 +280,7 @@ func TestTheStatusIsTheApplications(t *testing.T) {
 				}
 				return tt.res, tt.winErr
 			}
-			if got := c.runWindows(context.Background(), a, flags{target: tt.target}, nil); got != tt.wantStatus {
+			if got := c.runWindows(context.Background(), a, flags{target: tt.target}, nil, nil); got != tt.wantStatus {
 				t.Errorf("status %d, want %d", got, tt.wantStatus)
 			}
 			if a.calls != tt.wantFinish {
@@ -313,5 +314,72 @@ func TestOpenDesk(t *testing.T) {
 	}
 	if snap := d.Snapshot(); snap.Scanned || snap.Bin == "" {
 		t.Errorf("the snapshot of a desk that was just opened: %+v", snap)
+	}
+}
+
+func TestTheTrayGetsTheIconOfTheLauncher(t *testing.T) {
+	// An icon of a launcher, as gtube writes it (docs/SPEC.md §21.4); nothing of a real machine.
+	const icon = `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+<!-- tube-launcher: tube-ping -->
+<rect width="48" height="48" fill="#ff0000"/></svg>
+`
+	tests := []struct {
+		name string
+		// program is the program that the record of the launcher names, from the path of ping;
+		// "" makes no launcher.
+		program  func(ping string) string
+		inMenu   bool
+		wantIcon bool
+	}{
+		{"the launcher of the application", func(ping string) string { return ping }, true, true},
+		{"a launcher that is not in the menu", func(ping string) string { return ping }, false, false},
+		{"the launcher of another program", func(ping string) string { return ping + "-other" }, true, false},
+		{"no launcher", nil, false, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dirs := storagetest.Isolate(t)
+			ping, err := sandbox.LookPath("ping")
+			if err != nil {
+				t.Skip("ping is not on this machine")
+			}
+			if tt.program != nil {
+				record := `{"version": 1, "name": "tube-ping", "menu_name": "ping (Tube)",
+ "app": {"kind": "program", "id": "ping", "program": ` + strconv.Quote(tt.program(ping)) + `},
+ "gtube": "/opt/tube/gtube", "in_menu": ` + strconv.FormatBool(tt.inMenu) + `, "in_bin": true, "files": []}`
+				writeTestFile(t, filepath.Join(dirs.Config, "launchers", "tube-ping", "record.json"), record)
+				writeTestFile(t, filepath.Join(os.Getenv("XDG_DATA_HOME"), "icons", "hicolor", "scalable", "apps", "tube-ping.svg"), icon)
+			}
+			var errOut bytes.Buffer
+			c := cli{env: os.LookupEnv, stdout: io.Discard, stderr: &errOut, errorWindow: noErrorWindow(t)}
+			c.check = func(context.Context) error { return nil }
+			c.executable = func() (string, error) { return "/opt/tube/gtube", nil }
+			var got []byte
+			c.windows = func(_ context.Context, _ app.Application, opts gui.Options) (gui.Result, error) {
+				got = opts.TrayIcon
+				return gui.Result{}, nil
+			}
+			if status := c.run(context.Background(), []string{"ping", "-c", "1", "127.0.0.1"}); status != statusInterrupted {
+				t.Fatalf("status %d (standard error: %s)", status, errOut.String())
+			}
+			// The windows get the icon as the desk cleaned it: Tube's comment is not drawn.
+			if found := bytes.Contains(got, []byte(`fill="#ff0000"`)); found != tt.wantIcon {
+				t.Errorf("the windows got the launcher's icon: %v, want %v (%q)", found, tt.wantIcon, got)
+			}
+			if !tt.wantIcon && got != nil {
+				t.Errorf("the windows got an icon: %q", got)
+			}
+		})
+	}
+}
+
+// writeTestFile writes a file of a test, and the folders above it.
+func writeTestFile(t *testing.T, path, text string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
 	}
 }

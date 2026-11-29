@@ -105,6 +105,25 @@ func (d *Desk) InstalledIcon(ctx context.Context, name string) (Icon, error) {
 	return Icon{}, nil
 }
 
+// ProgramIcon is the icon of the launcher that runs a program, as it is installed: the icon of
+// gtube's tray while that program runs through it (docs/SPEC.md §20.5). It is the icon of the
+// first launcher, by name, whose record names program, that is in the menu, and whose icon can be
+// read. Without such a launcher there is none, and no error. It reads the records that
+// Open read, and one icon.
+func (d *Desk) ProgramIcon(ctx context.Context, program string) (Icon, error) {
+	program = filepath.Clean(program)
+	for _, r := range d.current().records {
+		if r.Broken != "" || !r.InMenu || filepath.Clean(r.App.Program) != program {
+			continue
+		}
+		icon, err := d.InstalledIcon(ctx, r.Name)
+		if err != nil || icon.Found() {
+			return icon, err
+		}
+	}
+	return Icon{}, nil
+}
+
 // LauncherIcon is the icon of a launcher as Install will write it (docs/SPEC.md §21.5): the
 // application's icon, or a letter, with Tube's logo over its corner. note says why the icon is a
 // letter, in a sentence for the user, or is "".

@@ -39,6 +39,10 @@ type Options struct {
 	// window then shows the applications and the launchers beside the profiles (docs/SPEC.md
 	// §21.6).
 	Desk desk.Desktop
+	// TrayIcon is the icon of the launcher of the application, as an SVG that the desk read and
+	// cleaned: the icon of the tray while the application runs (docs/SPEC.md §20.5). nil is
+	// Tube's logo.
+	TrayIcon []byte
 }
 
 // Result says what a run of the windows did.
@@ -82,7 +86,7 @@ func runOpts(opts Options, window m.WindowConfig) m.RunAppOpts {
 func Run(ctx context.Context, a app.Application, opts Options) (Result, error) {
 	// The shell reports on the UI goroutine, which is this one: Run reads after it has ended.
 	var res Result
-	root := NewApp(a, opts.Clock, AppOpts{Report: func(r Result) { res = r }, Logger: opts.Log, Desk: opts.Desk})
+	root := NewApp(a, opts.Clock, AppOpts{Report: func(r Result) { res = r }, Logger: opts.Log, Desk: opts.Desk, TrayIcon: opts.TrayIcon})
 	err := m.RunAppContext(ctx, root, runOpts(opts, m.WindowConfig{
 		Title: windowTitle(opts.Target), Size: m.Size{Width: 1000, Height: 700}, MinSize: m.Size{Width: 560, Height: 420},
 	}))

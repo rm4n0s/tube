@@ -627,8 +627,9 @@ The window has the three tabs of the terminal UI: **Status** (the connection, it
 what happened), **Output** (what the application prints, with a field to type for it) and
 **Network** (use another profile, or `Disconnect`, which takes the network away).
 
-**Closing the window does not stop the application.** The window goes to the tray: Tube's logo
-is there while the application runs, its tooltip says what runs through which VPN and in which
+**Closing the window does not stop the application.** The window goes to the tray: the icon of
+the application's launcher (its icon with Tube's logo on it) is there while the application
+runs, or Tube's logo when it has no launcher in the menu; its tooltip says what runs through which VPN and in which
 state, and a click on it shows the window again. Its menu has `Show Tube`, `Disconnect` and
 `Stop firefox and quit`. On a desktop that shows no tray icons (GNOME without the AppIndicator
 extension), the window is minimized instead, and says so the first time.

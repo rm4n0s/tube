@@ -16,6 +16,8 @@ import (
 
 	"github.com/rm4n0s/glutter/desktop"
 	m "github.com/rm4n0s/glutter/material"
+	"github.com/rm4n0s/glutter/offscreen"
+	"github.com/rm4n0s/glutter/svg"
 	"github.com/rm4n0s/glutter/ui"
 )
 
@@ -32,7 +34,12 @@ const (
 	logNotifyFailed = "a notification of the desktop failed; the next failures of this run are not logged"
 	logTrayUnknown  = "the desktop did not say whether it shows tray icons; the window is minimized instead of hidden"
 	logTrayIcon     = "the icon of the tray cannot be made; the window is minimized instead of hidden"
+	logTrayLauncher = "the icon of the launcher cannot be drawn for the tray; the tray shows Tube's logo"
 )
+
+// trayPixels is the size in pixels at which the icon of a launcher is drawn for the tray: twice
+// the largest picture of the tray, which Glutter scales down to each size.
+const trayPixels = 96
 
 // trayIconOf makes the icon of the tray from a square PNG image. An image that is not square is
 // Glutter's error.
@@ -46,6 +53,38 @@ func trayIconOf(data []byte) (ui.WindowIcon, error) {
 	pix := image.NewNRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
 	draw.Draw(pix, pix.Bounds(), img, b.Min, draw.Src)
 	return desktop.TrayIconFromRGBA(b.Dx(), pix.Pix)
+}
+
+// trayIconOfSVG makes the icon of the tray from an SVG picture: the icon of the launcher of the
+// application, which the desk read and cleaned (docs/SPEC.md §20.5). The picture is drawn on the
+// CPU in the middle of a square of trayPixels, with its proportions kept.
+func trayIconOfSVG(data []byte) (ui.WindowIcon, error) {
+	doc, err := svg.Parse(data)
+	if err != nil {
+		return ui.WindowIcon{}, err
+	}
+	size := doc.Size()
+	side := max(size.Width, size.Height)
+	// A picture without a size has nothing to scale; the test is written so that NaN fails it.
+	if !(size.Width > 0 && size.Height > 0 && side < 1e9) {
+		return ui.WindowIcon{}, errors.New("TrayIconEmpty", "the picture of the tray has no size", "width", size.Width, "height", size.Height)
+	}
+	scale := trayPixels / side
+	rec := ui.NewPictureRecorder()
+	c := ui.NewCanvas(rec)
+	c.Translate((trayPixels-size.Width*scale)/2, (trayPixels-size.Height*scale)/2)
+	c.ScaleUniform(scale)
+	c.DrawPicture(doc.PictureAt(scale))
+	img, err := rec.EndRecording().ToImage(trayPixels, trayPixels, ui.ToImageOpts{Rasterizer: offscreen.NewRasterizer()})
+	if err != nil {
+		return ui.WindowIcon{}, err
+	}
+	defer img.Dispose()
+	pix, err := img.ToByteData(ui.ImageByteFormatRawStraightRGBA)
+	if err != nil {
+		return ui.WindowIcon{}, err
+	}
+	return desktop.TrayIconFromRGBA(trayPixels, pix)
 }
 
 // trayWord is the state of the VPN in the texts of the tray: the word of the first line of the
@@ -96,6 +135,28 @@ func (s *shellState) logWarn(text string, err error) {
 	}
 }
 
+// drawLauncherIcon draws the icon of the application's launcher for the tray, off the UI
+// goroutine, and puts it in the place of Tube's logo. An icon that cannot be drawn leaves the
+// logo, and goes to the log.
+func (s *shellState) drawLauncherIcon() {
+	data := s.Widget().trayIcon
+	if len(data) == 0 {
+		return
+	}
+	var icon ui.WindowIcon
+	s.GoErr(func(context.Context) error {
+		var err error
+		icon, err = trayIconOfSVG(data)
+		return err
+	}, func(err error) {
+		if err != nil {
+			s.logWarn(logTrayLauncher, err)
+			return
+		}
+		s.SetState(func() { s.trayIcon, s.hasIcon = icon, true })
+	})
+}
+
 // askTray asks the desktop whether it shows tray icons, when the run screen opens: the icon is
 // placed only where it is shown (docs/SPEC.md §20.5).
 func (s *shellState) askTray() {
@@ -137,7 +198,7 @@ func (s *shellState) trayItems() []trayItem {
 	return append(items, trayItem{stopLabel(st), func() { s.SetState(s.stop) }})
 }
 
-// tray is the tray icon of the run: Tube's logo, with what runs as its tooltip and its menu
+// tray is the tray icon of the run: the icon of the application's launcher, else Tube's logo, with what runs as its tooltip and its menu
 // (docs/SPEC.md §20.5). It draws nothing in the window.
 func (s *shellState) tray() m.Widget {
 	var menu []desktop.TrayMenuEntry

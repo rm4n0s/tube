@@ -129,8 +129,10 @@ func (c cli) run(ctx context.Context, args []string) int {
 	}
 	// The application is looked for before anything else (docs/SPEC.md §8.5), and the machine
 	// is checked before the window opens (§8.8): only when there is an application to run.
+	var program string
 	if len(f.target) > 0 {
-		if _, err := sandbox.LookPath(f.target[0]); err != nil {
+		var err error
+		if program, err = sandbox.LookPath(f.target[0]); err != nil {
 			return c.failBeforeTheWindow(ctx, err, app.Explain(err))
 		}
 		if err := c.check(ctx); err != nil {
@@ -145,7 +147,10 @@ func (c cli) run(ctx context.Context, args []string) int {
 	// Without an application gtube is the menu window: it needs the desk, and nothing of the
 	// namespace, because nothing runs (docs/SPEC.md §21.6).
 	var menu desk.Desktop
-	if len(f.target) == 0 {
+	var trayIcon []byte
+	if len(f.target) > 0 {
+		trayIcon = c.launcherIcon(ctx, program, a.Logger())
+	} else {
 		d, err := c.openDesk(ctx)
 		if err != nil {
 			status := c.failBeforeTheWindow(ctx, err, desk.Explain(err))
@@ -156,7 +161,7 @@ func (c cli) run(ctx context.Context, args []string) int {
 		}
 		menu = d
 	}
-	status := c.runWindows(ctx, a, f, menu)
+	status := c.runWindows(ctx, a, f, menu, trayIcon)
 	if err := a.Close(); err != nil {
 		c.say(app.Explain(err))
 	}
@@ -172,6 +177,24 @@ func (c cli) openDesk(ctx context.Context) (*desk.Desk, error) {
 	return desk.Open(ctx, desk.Options{Env: c.env, Gtube: gtube})
 }
 
+// launcherIcon is the icon of the launcher that runs program, for gtube's tray while it runs
+// (docs/SPEC.md §20.5), or nil: the tray then shows Tube's logo. It reads the launchers' records
+// and one icon, before the window opens. A failure only goes to the log of Tube: the application
+// runs all the same.
+func (c cli) launcherIcon(ctx context.Context, program string, log *slog.Logger) []byte {
+	d, err := desk.Open(ctx, desk.Options{Env: c.env})
+	if err == nil {
+		var icon desk.Icon
+		if icon, err = d.ProgramIcon(ctx, program); err == nil {
+			return icon.SVG
+		}
+	}
+	if log != nil {
+		log.Warn("the icon of the launcher cannot be read; the tray shows Tube's logo", "err", err)
+	}
+	return nil
+}
+
 // finisher is what runWindows needs of the App after the windows: the tests give another.
 type finisher interface {
 	app.Application
@@ -183,10 +206,11 @@ type finisher interface {
 // runWindows runs the windows until they are gone; the application runs under them
 // (docs/SPEC.md §20.1). SIGTERM, SIGHUP and SIGINT end the windows; Finish then stops the
 // application. The status is the application's, or 130 when the user closed the window before
-// one was started (0 without an application). menu is the desk of the menu window, or nil.
-func (c cli) runWindows(ctx context.Context, a finisher, f flags, menu desk.Desktop) int {
+// one was started (0 without an application). menu is the desk of the menu window, or nil;
+// trayIcon is the icon of the application's launcher for the tray, or nil.
+func (c cli) runWindows(ctx context.Context, a finisher, f flags, menu desk.Desktop, trayIcon []byte) int {
 	winCtx, stop := signal.NotifyContext(ctx, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGINT)
-	res, err := c.windows(winCtx, a, gui.Options{Target: f.target, Log: a.Logger(), Desk: menu})
+	res, err := c.windows(winCtx, a, gui.Options{Target: f.target, Log: a.Logger(), Desk: menu, TrayIcon: trayIcon})
 	stop()
 	if res.Started {
 		status, ferr := a.Finish()

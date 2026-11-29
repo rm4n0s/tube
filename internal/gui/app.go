@@ -22,11 +22,12 @@ const title = "Tube"
 // pages (docs/SPEC.md §20.2).
 type App struct {
 	m.StatelessWidget
-	app    app.Application
-	clock  clock.Clock
-	report func(Result)
-	logger *slog.Logger
-	desk   desk.Desktop
+	app      app.Application
+	clock    clock.Clock
+	report   func(Result)
+	logger   *slog.Logger
+	desk     desk.Desktop
+	trayIcon []byte
 }
 
 // AppOpts are the optional parameters of NewApp.
@@ -39,6 +40,9 @@ type AppOpts struct {
 	// Desk is the desk of the menu window, which gtube shows without an application; nil shows
 	// the profiles alone.
 	Desk desk.Desktop
+	// TrayIcon is the icon of the launcher of the application, as an SVG that the desk read and
+	// cleaned, for the tray; nil is Tube's logo.
+	TrayIcon []byte
 }
 
 // NewApp creates the root widget over the application; a nil clock is the system's.
@@ -50,7 +54,7 @@ func NewApp(a app.Application, clk clock.Clock, opts ...AppOpts) *App {
 	if len(opts) > 0 {
 		o = opts[0]
 	}
-	return &App{StatelessWidget: m.NewStatelessWidgetBase(m.WidgetOpts{Key: o.Key}), app: a, clock: clk, report: o.Report, logger: o.Logger, desk: o.Desk}
+	return &App{StatelessWidget: m.NewStatelessWidgetBase(m.WidgetOpts{Key: o.Key}), app: a, clock: clk, report: o.Report, logger: o.Logger, desk: o.Desk, trayIcon: o.TrayIcon}
 }
 
 // Build builds the Material app.
@@ -60,6 +64,6 @@ func (a *App) Build(m.BuildContext) m.Widget {
 		Theme:                      themeOf(ui.BrightnessLight),
 		DarkTheme:                  themeOf(ui.BrightnessDark),
 		DebugShowCheckedModeBanner: m.Some(false),
-		Home:                       NewShell(a.app, a.clock, ShellOpts{Report: a.report, Logger: a.logger, Desk: a.desk}),
+		Home:                       NewShell(a.app, a.clock, ShellOpts{Report: a.report, Logger: a.logger, Desk: a.desk, TrayIcon: a.trayIcon}),
 	})
 }

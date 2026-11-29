@@ -726,3 +726,98 @@ func TestGoldenStopQuestion(t *testing.T) {
 	w.ts.MatchesGolden("run-stop-question")
 	w.proof("9.6-stop")
 }
+
+// The pictures of the tests of the launcher's icon: nothing here is a real application's.
+const (
+	redSquareSVG = `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48"><rect width="48" height="48" fill="#ff0000"/></svg>`
+	blueWideSVG  = `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="48" viewBox="0 0 96 48"><rect width="96" height="48" fill="#0000ff"/></svg>`
+	noSizeSVG    = `<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0"><rect width="10" height="10" fill="#ff0000"/></svg>`
+)
+
+// pixel is the color of a pixel of the largest picture of a tray icon.
+func pixel(icon ui.WindowIcon, x, y int) [4]byte {
+	img := icon.Images[len(icon.Images)-1]
+	i := (y*img.Size + x) * 4
+	return [4]byte(img.RGBA[i : i+4])
+}
+
+func TestTrayIconOfSVG(t *testing.T) {
+	tests := []struct {
+		name      string
+		data      string
+		wantRoute string
+		// wantMiddle and wantCorner are the colors of the middle and of the corner above on the
+		// left of the largest picture.
+		wantMiddle, wantCorner [4]byte
+	}{
+		{"a square picture fills the icon", redSquareSVG, "", [4]byte{255, 0, 0, 255}, [4]byte{255, 0, 0, 255}},
+		{"a wide picture is in the middle, its proportions kept", blueWideSVG, "", [4]byte{0, 0, 255, 255}, [4]byte{}},
+		{"a picture without a size", noSizeSVG, "trayIconOfSVG.TrayIconEmpty", [4]byte{}, [4]byte{}},
+		// Glutter's own error, as it is.
+		{"not a picture", "not an SVG", "trayIconOfSVG->Parse", [4]byte{}, [4]byte{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			icon, err := trayIconOfSVG([]byte(tt.data))
+			if tt.wantRoute != "" {
+				wantRoute(t, err, tt.wantRoute)
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			var sizes []int
+			for _, img := range icon.Images {
+				sizes = append(sizes, img.Size)
+			}
+			if !reflect.DeepEqual(sizes, []int{16, 22, 24, 32, 48}) {
+				t.Fatalf("the pictures have the sizes %v", sizes)
+			}
+			if got := pixel(icon, 24, 24); got != tt.wantMiddle {
+				t.Errorf("the middle is %v, want %v", got, tt.wantMiddle)
+			}
+			if got := pixel(icon, 0, 0); got != tt.wantCorner {
+				t.Errorf("the corner is %v, want %v", got, tt.wantCorner)
+			}
+		})
+	}
+}
+
+func TestTheTrayShowsTheIconOfTheLauncher(t *testing.T) {
+	logo, err := trayIconOf(assets.TrayIcon())
+	if err != nil {
+		t.Fatal(err)
+	}
+	launcher, err := trayIconOfSVG([]byte(redSquareSVG))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name    string
+		svg     []byte
+		want    ui.WindowIcon
+		wantLog bool
+	}{
+		{"the icon of the launcher", []byte(redSquareSVG), launcher, false},
+		{"without a launcher, Tube's logo", nil, logo, false},
+		// The application runs all the same, with the logo in the tray.
+		{"an icon that cannot be drawn leaves the logo", []byte("not an SVG"), logo, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fake := apptest.Running()
+			w := openWith(t, fake, fake, AppOpts{TrayIcon: tt.svg}, nil)
+			startRun(w)
+			w.wait("the tray icon", w.fd.TrayRegistered)
+			tray := func() ui.WindowIcon { return w.ts.Widget(key(keyTray)).(*desktop.SystemTray).Icon() }
+			w.until("the icon", func() bool { return reflect.DeepEqual(tray(), tt.want) })
+			if tt.wantLog {
+				w.until("the log", func() bool { return strings.Contains(w.log.String(), logTrayLauncher) })
+				return
+			}
+			if strings.Contains(w.log.String(), logTrayLauncher) {
+				t.Errorf("the log says %q", w.log.String())
+			}
+		})
+	}
+}

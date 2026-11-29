@@ -429,6 +429,61 @@ func TestInstalledIcon(t *testing.T) {
 	errtest.Route(t, err, "Desk.InstalledIcon->CheckName.LauncherNameInvalid")
 }
 
+func TestProgramIcon(t *testing.T) {
+	d := newDesktop(t)
+	d.scan(t)
+	ctx := context.Background()
+	d.install(t, "firefox.desktop", "tube-firefox", "Firefox (Tube)")
+	d.install(t, "firefox.desktop", "tube-browser", "Browser (Tube)")
+	if err := d.desk.Install(ctx, "program/curl", Spec{Name: "tube-curl", MenuName: "curl", InBin: true}); err != nil {
+		t.Fatal(err)
+	}
+	firefox := d.path("usr", "bin", "firefox")
+	icons := []string{"home", "ada", ".local", "share", "icons", "hicolor", "scalable", "apps"}
+
+	// gtube that runs an application opens a desk of its own: it reads the records of Open.
+	dk := d.open(t, "")
+	tests := []struct {
+		name    string
+		program string
+		want    bool
+	}{
+		{"the program of two launchers", firefox, true},
+		{"the same path, not clean", d.path("usr", "bin") + "/./firefox", true},
+		{"a launcher that is only in the bin folder", d.path("usr", "bin", "curl"), false},
+		{"a program without a launcher", d.path("usr", "bin", "nvim"), false},
+		{"nothing", "", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			icon, err := dk.ProgramIcon(ctx, tt.program)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if icon.Found() != tt.want {
+				t.Fatalf("ProgramIcon(%s) found %v, want %v", tt.program, icon.Found(), tt.want)
+			}
+			if tt.want && !bytes.Contains(icon.SVG, []byte("tube-badge-sky")) {
+				t.Error("the icon has no badge of Tube: it is not the launcher's")
+			}
+		})
+	}
+
+	// The first launcher by name whose icon can be read: an icon that is gone is passed over.
+	if err := os.Remove(d.path(append(icons, "tube-browser.svg")...)); err != nil {
+		t.Fatal(err)
+	}
+	if icon, err := dk.ProgramIcon(ctx, firefox); err != nil || !icon.Found() {
+		t.Errorf("ProgramIcon without the first launcher's icon = %d bytes, %v; want the second's", len(icon.SVG), err)
+	}
+	if err := os.Remove(d.path(append(icons, "tube-firefox.svg")...)); err != nil {
+		t.Fatal(err)
+	}
+	if icon, err := dk.ProgramIcon(ctx, firefox); err != nil || icon.Found() {
+		t.Errorf("ProgramIcon without any icon = %d bytes, %v; want none", len(icon.SVG), err)
+	}
+}
+
 func TestDefaults(t *testing.T) {
 	d := newDesktop(t)
 	d.scan(t)
