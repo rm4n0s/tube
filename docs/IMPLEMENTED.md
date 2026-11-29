@@ -604,3 +604,14 @@ The log of the finished steps of `docs/IMPLEMENTATION.md`, in order (its rule 11
   - `Connect`, `Add` and `Details` are drawn and do nothing yet (steps 9.3 and 9.4); `Add` and `Details` cannot be pressed until then.
   - The golden images are drawn with the fonts that Glutter bundles for tests (Roboto): a name in another script is drawn as boxes there (the sample has one), not in the real window, which has the fonts of the machine.
   - The shell keeps the whole error beside its sentence (`shellState.err`), so that a test can read the route of an error that the window only shows.
+
+## Step 9.3: Adding and changing profiles
+- Date: 2026-11-29
+- What was done: `internal/gui`: the add dialog (`AddDialog`: the File field with `Browse…`, which opens the file chooser of the desktop in the folder of the last add, the Name and the DNS servers with their hints, the error of the add under the fields, and the question about a profile that runs scripts), the page of one profile (`ProfilePage`: what SPEC §13.4 lists, with the arrow back), the dialog of one text (`FieldDialog`: rename, user name, DNS servers; an error stays in it), forgetting the remembered password and deleting from the page, each after a question. A double click on a profile, or enter, opens its page when there is no application. The page of a profile that is gone closes.
+- Checks: `scripts/checks.sh` passed
+- Proofs: `docs/implemented-proof-images/9.3-add.png`, `9.3-profile.png` (method W)
+- Manual checks: none
+- Differences from the plan or the spec:
+  - The profile's page is a page of the shell with an arrow back in the bar, not a route of the navigator: the shell keeps which profile is open, and the page follows the snapshot (a rename shows at once; a profile that is deleted elsewhere closes its page).
+  - The dialogs run their own command (the add; the save of one text) in their own state, so that an error stays where the fields are; the shell gives them the function of the application to call. The shell still runs everything else.
+  - `Connect` on the profile's page is drawn and cannot be pressed until step 8.4.

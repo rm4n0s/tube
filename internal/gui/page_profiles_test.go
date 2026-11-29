@@ -212,8 +212,10 @@ func TestTheErrorOfACommandStartsAtThePage(t *testing.T) {
 	tests := []struct {
 		name string
 		on   string
-		// ask makes the shell ask for the command.
-		ask       func(w *window)
+		// ask makes the window ask for the command.
+		ask func(w *window)
+		// where reads the error where the window keeps it: the shell, when nil.
+		where     func(w *window) error
 		wantRoute string
 	}{
 		{
@@ -230,16 +232,59 @@ func TestTheErrorOfACommandStartsAtThePage(t *testing.T) {
 			},
 			wantRoute: "shellState.deleteProfile->",
 		},
+		{
+			name: "adding a profile", on: "AddProfile",
+			ask: func(w *window) {
+				openAddDialog(w)
+				w.ts.EnterText(key(keyAddFile), "/x/lab.ovpn")
+				w.tap(keyAddSubmit)
+			},
+			where:     func(w *window) error { return addDialog(w).err },
+			wantRoute: "addDialogState.submit->",
+		},
+		{
+			name: "renaming a profile", on: "RenameProfile",
+			ask:       func(w *window) { changeText(w, keyProfileRename) },
+			where:     fieldError,
+			wantRoute: "fieldDialogState.submit->",
+		},
+		{
+			name: "setting the user name", on: "SetUsername",
+			ask:       func(w *window) { changeText(w, keyProfileUsername) },
+			where:     fieldError,
+			wantRoute: "fieldDialogState.submit->",
+		},
+		{
+			name: "setting the DNS servers", on: "SetDNS",
+			ask:       func(w *window) { changeText(w, keyProfileDNS) },
+			where:     fieldError,
+			wantRoute: "fieldDialogState.submit->",
+		},
+		{
+			name: "forgetting the password", on: "ForgetPassword",
+			ask: func(w *window) {
+				openDetails(w, "id-work")
+				w.tap(keyProfileForget)
+				w.until("the question", func() bool { return w.hasPart("Forget the password of") })
+				w.tap(keyQuestionYes)
+			},
+			wantRoute: "shellState.forget->",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			fake := apptest.Sample()
+			fake.Snap.Profiles[2].HasPassword = true
 			bad := &failing{Fake: fake}
 			w := open(t, bad, fake)
 			bad.on = tt.on
+			where := tt.where
+			if where == nil {
+				where = func(w *window) error { return w.shell().err }
+			}
 			tt.ask(w)
-			w.until("the error", func() bool { return w.shell().err != nil })
-			wantRoute(t, w.shell().err, tt.wantRoute, "GoErr->", "failing."+tt.on+".TestCommandFailed")
+			w.until("the error", func() bool { return where(w) != nil })
+			wantRoute(t, where(w), tt.wantRoute, "GoErr->", "failing."+tt.on+".TestCommandFailed")
 			w.ts.Pump()
 			if !w.hasPart("Error:") {
 				t.Error("the error is not shown")
@@ -286,4 +331,18 @@ func TestGoldenProfilesEmpty(t *testing.T) {
 	fake := apptest.Empty()
 	w := open(t, fake, fake)
 	w.ts.MatchesGolden("profiles-empty")
+}
+
+// changeText opens the page of the profile Work and saves the dialog of one of its texts.
+func changeText(w *window, button string) {
+	w.t.Helper()
+	openDetails(w, "id-work")
+	w.tap(button)
+	w.until("the dialog", func() bool { return w.ts.Exists(key(keyFieldText)) })
+	w.tap(keyFieldSave)
+}
+
+// fieldError is the error that the open dialog of one text keeps.
+func fieldError(w *window) error {
+	return gluttertest.StateOf[*fieldDialogState](w.ts, gluttertest.ByType[*FieldDialog]()).err
 }

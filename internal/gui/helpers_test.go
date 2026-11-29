@@ -131,6 +131,41 @@ func (f *failing) DeleteProfile(ctx context.Context, id string) error {
 	return f.Fake.DeleteProfile(ctx, id)
 }
 
+func (f *failing) AddProfile(ctx context.Context, path, name, dns string, withoutScripts bool) (string, error) {
+	if f.on == "AddProfile" {
+		return "", errors.New("TestCommandFailed", "the profile cannot be added")
+	}
+	return f.Fake.AddProfile(ctx, path, name, dns, withoutScripts)
+}
+
+func (f *failing) RenameProfile(ctx context.Context, id, name string) error {
+	if f.on == "RenameProfile" {
+		return errors.New("TestCommandFailed", "the profile cannot be renamed")
+	}
+	return f.Fake.RenameProfile(ctx, id, name)
+}
+
+func (f *failing) SetUsername(ctx context.Context, id, username string) error {
+	if f.on == "SetUsername" {
+		return errors.New("TestCommandFailed", "the user name cannot be set")
+	}
+	return f.Fake.SetUsername(ctx, id, username)
+}
+
+func (f *failing) SetDNS(ctx context.Context, id, text string) error {
+	if f.on == "SetDNS" {
+		return errors.New("TestCommandFailed", "the DNS servers cannot be set")
+	}
+	return f.Fake.SetDNS(ctx, id, text)
+}
+
+func (f *failing) ForgetPassword(ctx context.Context, id string) error {
+	if f.on == "ForgetPassword" {
+		return errors.New("TestCommandFailed", "the password cannot be forgotten")
+	}
+	return f.Fake.ForgetPassword(ctx, id)
+}
+
 // wantRoute fails the test unless err is an *errors.Error whose route has every part. (The
 // windows import of the core only clock and sanitize, so not its errtest: docs/SPEC.md §4.2.)
 func wantRoute(t *testing.T, err error, parts ...string) {

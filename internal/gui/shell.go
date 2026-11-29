@@ -16,6 +16,16 @@ import (
 // §13.12).
 const doubleClick = 500 * time.Millisecond
 
+// page is one of the pages that the shell shows.
+type page int
+
+const (
+	// pageProfiles is the list of the profiles: the first page.
+	pageProfiles page = iota
+	// pageProfile is the page of one profile.
+	pageProfile
+)
+
 // Shell is the widget under the Material app: it holds what the window knows (the snapshot of
 // the application, the selected profile, the message line) and shows the page of the moment.
 // It is the only state that talks to the application; the pages are widgets that get what they
@@ -43,8 +53,12 @@ type shellState struct {
 	// snap is the last snapshot; loaded says that there is one.
 	snap   app.Snapshot
 	loaded bool
+	// page is the page that is shown.
+	page page
 	// selected is the ID of the selected profile, or "".
 	selected string
+	// detailsID is the ID of the profile whose page is open, or "".
+	detailsID string
 	// notice is the message line: a message, or an error (docs/SPEC.md §13.1). The next action
 	// clears it.
 	notice      string
@@ -93,6 +107,10 @@ func (s *shellState) reload() {
 			}
 			s.snap, s.loaded = snap, true
 			s.keepSelection()
+			// The page of a profile that is gone closes.
+			if _, ok := s.profile(s.detailsID); s.page == pageProfile && !ok {
+				s.page, s.detailsID = pageProfiles, ""
+			}
 		})
 	})
 }
@@ -171,13 +189,23 @@ func (s *shellState) move(by int) {
 // openSelected is enter, or a double click, on the selected profile: with an application it
 // connects and runs it; without one it opens the profile's page.
 func (s *shellState) openSelected() {
-	// TODO(step 9.3): the profile's page. TODO(step 9.4): connect and run.
+	if len(s.snap.Target) == 0 {
+		s.openDetails()
+		return
+	}
+	// TODO(step 9.4): connect and run.
 	s.act(func() {})
 }
 
 // deleteSelected deletes the selected profile, after a question.
-func (s *shellState) deleteSelected() {
-	p, ok := s.profile(s.selected)
+func (s *shellState) deleteSelected() { s.askDelete(s.selected) }
+
+// deleteShown deletes the profile whose page is open, after a question.
+func (s *shellState) deleteShown() { s.askDelete(s.detailsID) }
+
+// askDelete deletes the profile with the ID, after a question.
+func (s *shellState) askDelete(id string) {
+	p, ok := s.profile(id)
 	if !ok || s.busy {
 		return
 	}
@@ -225,19 +253,27 @@ func what(target []string) string {
 // Build builds the frame and the page of the moment.
 func (s *shellState) Build(bc m.BuildContext) m.Widget {
 	theme := m.ThemeOf(bc)
-	page := NewProfilesPage(s.snap, s.loaded, s.selected, ProfilesActions{
-		Tap:    s.tapProfile,
-		Open:   s.openSelected,
-		Move:   s.move,
-		Delete: s.deleteSelected,
-		Busy:   s.busy,
-	})
+	var page, leading m.Widget
+	switch shown, ok := s.profile(s.detailsID); {
+	case s.page == pageProfile && ok:
+		page = NewProfilePage(shown, s.snap.Now, s.snap.Target, ProfileActions{
+			Rename: s.rename, Username: s.changeUsername, DNS: s.changeDNS, Forget: s.forgetPassword, Delete: s.deleteShown,
+			Busy: s.busy,
+		})
+		leading = m.NewIconButton(s.back, m.NewIcon(m.Icons.ArrowBack()), m.IconButtonOpts{Key: m.NewValueKey(keyProfileBack), Tooltip: "Back"})
+	default:
+		page = NewProfilesPage(s.snap, s.loaded, s.selected, ProfilesActions{
+			Tap: s.tapProfile, Open: s.openSelected, Move: s.move,
+			Add: s.openAdd, Details: s.openDetails, Delete: s.deleteSelected,
+			Busy: s.busy,
+		})
+	}
 	body := []m.Widget{m.NewExpanded(page)}
 	if s.notice != "" {
 		body = append(body, NewNotice(s.notice, s.noticeIsErr))
 	}
 	return m.NewScaffold(m.ScaffoldOpts{
-		AppBar: m.NewAppBar(m.AppBarOpts{Title: m.NewRow([]m.Widget{
+		AppBar: m.NewAppBar(m.AppBarOpts{Leading: leading, Title: m.NewRow([]m.Widget{
 			m.NewText(title, m.TextOpts{Style: theme.TextTheme.TitleLarge.CopyWith(m.TextStyleCopy{
 				Color: m.Some(theme.ColorScheme.Primary()), FontWeight: m.FontWeightW700,
 			})}),
