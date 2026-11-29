@@ -22,6 +22,7 @@ Every error Tag has a test that asserts its route (CLAUDE.md "Definition of done
 - `HelperProcessesFailed`: the `kern.proc.all` sysctl does not fail for a reader with the memory to hold its answer
 - `HelperSocketModeFailed`: `chmod` by root of the socket that `listen` just made does not fail
 - `KeeperMountPrivateFailed`: the keeper owns its new mount namespace, and making its mounts private there does not fail
+- `LauncherModeFailed`: `chmod` of the file that `storage.WriteFileAtomic` just wrote, by the user who owns it, does not fail
 - `MacDeviceFailed`: making non-blocking (`fcntl`) the descriptor of the device that the helper just handed over does not fail
 - `MacLauncherGoFailed`: the launcher keeps its end of the pipe open until it has read "go"; the write fails only when the launcher died between its probe and that write, a moment that a test cannot hit
 - `MacLauncherGroupFailed`: `setregid` to the process's own effective group, which a setgid launcher has, does not fail

@@ -1013,7 +1013,7 @@ X-Tube-Launcher=tube-firefox
 - `StartupWMClass` is the class that the application's own window reports, so that the desktop can tie that window to this entry: the `StartupWMClass` of the application's entry when it has one, else its ID without `.desktop`, else the program's name. The application's own entry can claim the same window (§17).
 - Every value is escaped by the rules of the Desktop Entry Specification, and every argument of `Exec` by its quoting rules; a value that cannot be written safely is an error (`DesktopEntryValueInvalid`), never dropped or trimmed.
 
-**The icon**, `$XDG_DATA_HOME/icons/hicolor/scalable/apps/tube-firefox.svg`, mode 0644: §21.5.
+**The icon**, `$XDG_DATA_HOME/icons/hicolor/scalable/apps/tube-firefox.svg`, mode 0644: §21.5. It is written with the desktop entry, which is what names it: a launcher that is only in the bin folder has no icon.
 
 **The record**, `launchers/tube-firefox/record.json` in the configuration folder (modes 0700 and 0600), written last:
 
@@ -1028,7 +1028,7 @@ X-Tube-Launcher=tube-firefox
 
 - Before anything is written, every target is looked at. A file that is missing is written. A file that has Tube's header with this launcher's name (`# tube-launcher: <name>` in its first lines; in the icon the comment `<!-- tube-launcher: <name> -->`) is gtube's and is written over. Anything else is a conflict: the install fails with `LauncherFileExists`, which names the file, nothing is written, and the user chooses another launcher name.
 - **Remove** deletes the files of the record that still have the header, leaves a file that no longer has it (it says which, in the message), and then deletes the record's folder. A file that is already gone is not an error.
-- **Update** is an install over the launcher's own files: it is how a launcher gets a new path of gtube, a new icon, or another menu name.
+- **Update** is an install over the launcher's own files: it is how a launcher gets a new path of gtube, a new icon, or another menu name. A file of the earlier install that the new one no longer has (the desktop entry and the icon, after `In the application menu` was turned off; the program of the bin folder, after `In the bin folder` was) is deleted when it still has the header.
 - gtube runs neither `update-desktop-database` nor `gtk-update-icon-cache`: the desktops notice new files in the user's folders themselves.
 
 A record that cannot be read, or has a version that gtube does not know, shows its launcher as broken, with the reason; it can only be removed (its folder, and no other file).
