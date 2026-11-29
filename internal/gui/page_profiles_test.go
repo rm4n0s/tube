@@ -270,6 +270,16 @@ func TestTheErrorOfACommandStartsAtThePage(t *testing.T) {
 			},
 			wantRoute: "shellState.forget->",
 		},
+		{
+			name: "connecting", on: "Connect",
+			ask:       func(w *window) { connectProfile(w, "id-home") },
+			wantRoute: "shellState.startConnect->shellState.connect->",
+		},
+		{
+			name: "starting the application", on: "Start",
+			ask:       func(w *window) { connectProfile(w, "id-home") },
+			wantRoute: "shellState.start->",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

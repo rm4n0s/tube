@@ -47,10 +47,8 @@ func windowTitle(target []string) string {
 	return title + ": " + target[0]
 }
 
-// Run runs the windows until the last one is gone or ctx ends, and returns what they did. It
-// must be called on the main goroutine. A cancelled ctx is not an error. The errors of Glutter
-// (no display, no renderer) are returned as they are.
-func Run(ctx context.Context, a app.Application, opts Options) (Result, error) {
+// runOpts are the options that every window of gtube runs with.
+func runOpts(opts Options, window m.WindowConfig) m.RunAppOpts {
 	id := opts.AppID
 	if id == "" {
 		id = AppID
@@ -59,12 +57,24 @@ func Run(ctx context.Context, a app.Application, opts Options) (Result, error) {
 	if logger == nil {
 		logger = slog.New(slog.NewTextHandler(io.Discard, nil))
 	}
-	err := m.RunAppContext(ctx, NewApp(a, opts.Clock), m.RunAppOpts{
+	return m.RunAppOpts{
 		AppID:  id,
 		Logger: logger,
 		// gtube has nothing for a gamepad to do, and does not open the devices.
 		Gamepads: "off",
-		Window:   m.WindowConfig{Title: windowTitle(opts.Target), Size: m.Size{Width: 1000, Height: 700}, MinSize: m.Size{Width: 560, Height: 420}},
-	})
-	return Result{}, err
+		Window:   window,
+	}
+}
+
+// Run runs the windows until the last one is gone or ctx ends, and returns what they did. It
+// must be called on the main goroutine. A cancelled ctx is not an error. The errors of Glutter
+// (no display, no renderer) are returned as they are.
+func Run(ctx context.Context, a app.Application, opts Options) (Result, error) {
+	// The shell reports on the UI goroutine, which is this one: Run reads after it has ended.
+	var res Result
+	root := NewApp(a, opts.Clock, AppOpts{Report: func(r Result) { res = r }})
+	err := m.RunAppContext(ctx, root, runOpts(opts, m.WindowConfig{
+		Title: windowTitle(opts.Target), Size: m.Size{Width: 1000, Height: 700}, MinSize: m.Size{Width: 560, Height: 420},
+	}))
+	return res, err
 }

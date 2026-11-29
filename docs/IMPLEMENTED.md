@@ -615,3 +615,14 @@ The log of the finished steps of `docs/IMPLEMENTATION.md`, in order (its rule 11
   - The profile's page is a page of the shell with an arrow back in the bar, not a route of the navigator: the shell keeps which profile is open, and the page follows the snapshot (a rename shows at once; a profile that is deleted elsewhere closes its page).
   - The dialogs run their own command (the add; the save of one text) in their own state, so that an error stays where the fields are; the shell gives them the function of the application to call. The shell still runs everything else.
   - `Connect` on the profile's page is drawn and cannot be pressed until step 8.4.
+
+## Step 9.4: Login, connecting, and the application
+- Date: 2026-11-29
+- What was done: `internal/gui`: the login page (`LoginPage`: the user name, the password in a field that draws dots, the two marks, both on; the password lives in the field's controller and is cleared when the page is left), the connecting page (`ConnectingPage`: the profile, the seconds of the clock, `Cancel`), and the shell's connect as the TUI has it: at once for a profile that needs no password or has a remembered one, after the login page for one that asks; a refused login comes back to the login page with the user name kept and the password field empty, also when it was the remembered password that was refused; `Cancel` cancels the context of the connect. After a connect the application is started (`App.Start`), and the window ends by itself when the run state says that the application has ended (D31). `gui.Run` returns what the windows did (`Result`). The error window (`gui.RunError`, `ErrorApp`). `cmd/gtube`: the application is looked for, the machine is checked, and an error before the window is told on standard error and in the error window; the exit statuses of SPEC §20.1; `App.Finish` after the windows.
+- Checks: `scripts/checks.sh` passed
+- Proofs: `docs/implemented-proof-images/9.4-login.png`, `9.4-connecting.png` (method W)
+- Manual checks: none
+- Differences from the plan or the spec:
+  - The connecting page has no golden image: its circle turns, and where it stands depends on how many frames a test needed. `TestTheConnectingPage` checks its texts, and the proof shows it.
+  - The run screen of this step is one line (`firefox is running through Home.`); step 9.5 replaces it.
+  - A login page that comes back after a refusal is a new widget (its key counts the tries): a refusal that comes back within one frame would else keep the state of the page, and the password in its field.

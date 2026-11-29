@@ -17,16 +17,28 @@ const title = "Tube"
 // pages (docs/SPEC.md §20.2).
 type App struct {
 	m.StatelessWidget
-	app   app.Application
-	clock clock.Clock
+	app    app.Application
+	clock  clock.Clock
+	report func(Result)
+}
+
+// AppOpts are the optional parameters of NewApp.
+type AppOpts struct {
+	Key m.Key
+	// Report is called, on the UI goroutine, each time what the windows did changes.
+	Report func(Result)
 }
 
 // NewApp creates the root widget over the application; a nil clock is the system's.
-func NewApp(a app.Application, clk clock.Clock, opts ...m.WidgetOpts) *App {
+func NewApp(a app.Application, clk clock.Clock, opts ...AppOpts) *App {
 	if clk == nil {
 		clk = clock.System()
 	}
-	return &App{StatelessWidget: m.NewStatelessWidgetBase(opts...), app: a, clock: clk}
+	var o AppOpts
+	if len(opts) > 0 {
+		o = opts[0]
+	}
+	return &App{StatelessWidget: m.NewStatelessWidgetBase(m.WidgetOpts{Key: o.Key}), app: a, clock: clk, report: o.Report}
 }
 
 // Build builds the Material app.
@@ -36,6 +48,6 @@ func (a *App) Build(m.BuildContext) m.Widget {
 		Theme:                      themeOf(ui.BrightnessLight),
 		DarkTheme:                  themeOf(ui.BrightnessDark),
 		DebugShowCheckedModeBanner: m.Some(false),
-		Home:                       NewShell(a.app, a.clock),
+		Home:                       NewShell(a.app, a.clock, ShellOpts{Report: a.report}),
 	})
 }

@@ -70,10 +70,12 @@ func TestTheWindowOpensAndEndsOnASignal(t *testing.T) {
 		name string
 		args []string
 		sig  syscall.Signal
+		// wantStatus is 130 with an application: nothing ran (docs/SPEC.md §20.1).
+		wantStatus int
 	}{
-		{"SIGTERM, with an application", []string{"ping", "-c", "1", "127.0.0.1"}, syscall.SIGTERM},
-		{"SIGHUP, alone", nil, syscall.SIGHUP},
-		{"SIGINT, alone", nil, syscall.SIGINT},
+		{"SIGTERM, with an application", []string{"ping", "-c", "1", "127.0.0.1"}, syscall.SIGTERM, statusInterrupted},
+		{"SIGHUP, alone", nil, syscall.SIGHUP, statusOK},
+		{"SIGINT, alone", nil, syscall.SIGINT, statusOK},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -110,8 +112,8 @@ func TestTheWindowOpensAndEndsOnASignal(t *testing.T) {
 			}
 			select {
 			case err := <-exited:
-				if err != nil {
-					t.Errorf("gtube ended with %v; standard error: %s", err, errOut.String())
+				if got := cmd.ProcessState.ExitCode(); got != tt.wantStatus {
+					t.Errorf("gtube ended with status %d (%v), want %d; standard error: %s", got, err, tt.wantStatus, errOut.String())
 				}
 			case <-time.After(5 * time.Second):
 				t.Fatalf("gtube did not end within five seconds of %v", tt.sig)

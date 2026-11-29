@@ -166,6 +166,20 @@ func (f *failing) ForgetPassword(ctx context.Context, id string) error {
 	return f.Fake.ForgetPassword(ctx, id)
 }
 
+func (f *failing) Connect(ctx context.Context, id string, creds *app.Credentials, remember app.Remember) error {
+	if f.on == "Connect" {
+		return errors.New("TestCommandFailed", "the profile cannot be connected")
+	}
+	return f.Fake.Connect(ctx, id, creds, remember)
+}
+
+func (f *failing) Start(ctx context.Context) error {
+	if f.on == "Start" {
+		return errors.New("TestCommandFailed", "the application cannot be started")
+	}
+	return f.Fake.Start(ctx)
+}
+
 // wantRoute fails the test unless err is an *errors.Error whose route has every part. (The
 // windows import of the core only clock and sanitize, so not its errtest: docs/SPEC.md §4.2.)
 func wantRoute(t *testing.T, err error, parts ...string) {

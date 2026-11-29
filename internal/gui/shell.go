@@ -4,6 +4,7 @@ package gui
 
 import (
 	"context"
+	"strconv"
 	"time"
 
 	"github.com/rm4n0s/tube/internal/app"
@@ -24,6 +25,12 @@ const (
 	pageProfiles page = iota
 	// pageProfile is the page of one profile.
 	pageProfile
+	// pageLogin asks for the user name and the password of a profile.
+	pageLogin
+	// pageConnecting is while a profile is being connected, and while the application starts.
+	pageConnecting
+	// pageRun is the run screen: the application runs.
+	pageRun
 )
 
 // Shell is the widget under the Material app: it holds what the window knows (the snapshot of
@@ -32,13 +39,26 @@ const (
 // draw and the functions that they call (docs/SPEC.md §20.3).
 type Shell struct {
 	m.StatefulWidget
-	app   app.Application
-	clock clock.Clock
+	app    app.Application
+	clock  clock.Clock
+	report func(Result)
+}
+
+// ShellOpts are the optional parameters of NewShell.
+type ShellOpts struct {
+	Key m.Key
+	// Report is called, on the UI goroutine, each time what the windows did changes: the
+	// application was started, it ended.
+	Report func(Result)
 }
 
 // NewShell creates the shell over the application, with the clock of the times it shows.
-func NewShell(a app.Application, clk clock.Clock, opts ...m.WidgetOpts) *Shell {
-	return &Shell{StatefulWidget: m.NewStatefulWidgetBase(opts...), app: a, clock: clk}
+func NewShell(a app.Application, clk clock.Clock, opts ...ShellOpts) *Shell {
+	var o ShellOpts
+	if len(opts) > 0 {
+		o = opts[0]
+	}
+	return &Shell{StatefulWidget: m.NewStatefulWidgetBase(m.WidgetOpts{Key: o.Key}), app: a, clock: clk, report: o.Report}
 }
 
 // CreateState creates the state of the shell.
@@ -70,6 +90,18 @@ type shellState struct {
 	// lastTap is the last click on a row of the profiles, for the double click.
 	lastTapID string
 	lastTapAt time.Time
+
+	// now is the time of the clock, a second at a time, for what counts seconds.
+	now time.Time
+	// login is the login page that is open; conn is the connect that runs.
+	login *login
+	conn  *connecting
+	// run is the last run state, on the run screen.
+	run app.RunState
+	// result is what the windows did so far.
+	result Result
+	// ending says that the window was told to end, because the application has ended.
+	ending bool
 }
 
 // InitState subscribes to the application and asks for the first snapshot.
@@ -77,8 +109,49 @@ func (s *shellState) InitState() {
 	s.binding = m.WidgetsBindingOf(s.Context())
 	binding := s.binding
 	// The application calls from its own goroutines: the call only posts to the UI goroutine.
-	s.unsubscribe = s.Widget().app.Subscribe(func() { binding.Post(s.reload) })
+	s.unsubscribe = s.Widget().app.Subscribe(func() { binding.Post(s.changed) })
+	s.now = s.Widget().clock.Now()
+	// A second of the clock moves the seconds of the connecting page and the times of the run
+	// screen.
+	ticker := s.Widget().clock.NewTicker(time.Second)
+	s.Go(func(ctx context.Context) {
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ticker.C():
+				s.SetState(s.tick)
+			case <-ctx.Done():
+				return
+			}
+		}
+	})
 	s.reload()
+}
+
+// changed is a change of the application: the profiles, the state of the session, the output.
+func (s *shellState) changed() {
+	if !s.Mounted() {
+		return
+	}
+	if s.page == pageRun {
+		s.SetState(s.readRun)
+		return
+	}
+	s.reload()
+}
+
+// tick is a second of the clock.
+func (s *shellState) tick() {
+	s.now = s.Widget().clock.Now()
+	s.readRun()
+}
+
+// setResult keeps what the windows did, and reports it.
+func (s *shellState) setResult(r Result) {
+	s.result = r
+	if report := s.Widget().report; report != nil {
+		report(r)
+	}
 }
 
 // Dispose ends the subscription.
@@ -193,8 +266,16 @@ func (s *shellState) openSelected() {
 		s.openDetails()
 		return
 	}
-	// TODO(step 9.4): connect and run.
-	s.act(func() {})
+	if p, ok := s.profile(s.selected); ok {
+		s.startConnect(p)
+	}
+}
+
+// connectShown connects the profile whose page is open, and runs the application.
+func (s *shellState) connectShown() {
+	if p, ok := s.profile(s.detailsID); ok {
+		s.startConnect(p)
+	}
 }
 
 // deleteSelected deletes the selected profile, after a question.
@@ -255,9 +336,31 @@ func (s *shellState) Build(bc m.BuildContext) m.Widget {
 	theme := m.ThemeOf(bc)
 	var page, leading m.Widget
 	switch shown, ok := s.profile(s.detailsID); {
+	case s.page == pageRun:
+		// TODO(step 9.5): the run screen with its three tabs.
+		page = m.NewCenter(m.NewText(s.run.AppName+" is running through "+s.run.ProfileName+".", m.TextOpts{Style: theme.TextTheme.TitleMedium}))
+	case s.page == pageConnecting && s.conn != nil:
+		state := stateConnecting
+		switch {
+		case s.conn.starting:
+			state = stateStarting
+		case s.conn.cancelling:
+			state = stateCancelling
+		}
+		page = NewConnectingPage(s.conn.name, max(int(s.now.Sub(s.conn.started)/time.Second), 0), state, s.cancelConnect)
+	case s.page == pageLogin && s.login != nil:
+		// The key makes a page that comes back after a refused login a new one: its password
+		// field is empty, whatever was drawn in between.
+		page = NewLoginPage(s.login.name, s.login.username, "Connect", s.submitLogin, s.cancelLogin,
+			m.WidgetOpts{Key: m.NewValueKey("login." + strconv.Itoa(s.login.try))})
 	case s.page == pageProfile && ok:
+		var connect func()
+		if len(s.snap.Target) > 0 {
+			connect = s.connectShown
+		}
 		page = NewProfilePage(shown, s.snap.Now, s.snap.Target, ProfileActions{
-			Rename: s.rename, Username: s.changeUsername, DNS: s.changeDNS, Forget: s.forgetPassword, Delete: s.deleteShown,
+			Connect: connect,
+			Rename:  s.rename, Username: s.changeUsername, DNS: s.changeDNS, Forget: s.forgetPassword, Delete: s.deleteShown,
 			Busy: s.busy,
 		})
 		leading = m.NewIconButton(s.back, m.NewIcon(m.Icons.ArrowBack()), m.IconButtonOpts{Key: m.NewValueKey(keyProfileBack), Tooltip: "Back"})
