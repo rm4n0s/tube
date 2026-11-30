@@ -645,7 +645,7 @@ A step that says so makes a proof with `scripts/tui-proof.sh`: the real program,
 - Flatpak and Snap applications are not tested. gtube lists them and makes no menu entry for them (§21.2).
 - gtube shows the application's output as plain lines, as the TUI does: an application of the menu that needs a terminal of its own (`Terminal=true`: `htop`, `vim`) can be given an entry, but a program that draws the whole screen does not work in it; that is what `tube --profile` in a terminal is for.
 - A desktop without a tray (GNOME without the AppIndicator extension) cannot hide gtube's window: closing it minimizes it (§20.6).
-- The window of the application belongs to the application: the desktop may show it under the icon of the original application, not under the entry with Tube's logo (§21.4).
+- The window of the application belongs to the application: the desktop shows it under the icon of the original application, also when it runs through Tube, not under the entry with Tube's logo (§21.4). What tells the two apart is Tube's own window and its icon in the tray (§20.5).
 - On macOS the limits of §19.12 come on top of these.
 
 ## 18. Milestones
@@ -1005,7 +1005,6 @@ Categories=Network;WebBrowser;
 Keywords=web;browser;internet;
 Terminal=false
 StartupNotify=true
-StartupWMClass=firefox
 X-Tube-Launcher=tube-firefox
 ```
 
@@ -1013,7 +1012,7 @@ X-Tube-Launcher=tube-firefox
 - Copied from the application's entry: Comment, GenericName, Categories, Keywords, StartupNotify. `Terminal` is always `false`: the application's terminal is the Output tab (§20.4). `MimeType` is not copied, so that a launcher never becomes the program that opens a kind of file by itself. `DBusActivatable` is not copied: the desktop must run `Exec`.
 - A desktop action (`[Desktop Action …]`) whose `Exec` runs the same program is copied, with its `Exec` rewritten to the launcher and its arguments (Firefox's "New Private Window" is `<launcher> --private-window %u`); other actions are left out.
 - A program of `PATH` without an entry gets `Categories=Utility;` and its name as the name.
-- `StartupWMClass` is the class that the application's own window reports, so that the desktop can tie that window to this entry: the `StartupWMClass` of the application's entry when it has one, else its ID without `.desktop`, else the program's name. The application's own entry can claim the same window (§17).
+- `StartupWMClass` is never written. A window names its application by a class that the application sets itself, the same with and without Tube, so an entry that named that class claimed the windows of the application that was started without Tube too, and the desktop showed them under the icon with Tube's logo (the user, 2026-11-30: "I opened regular firefox and on the panel showed icon of firefox that created for tube"). Without the key the desktop ties a window to an entry by the entry's ID, and no window calls itself `tube-firefox`: the windows of the application stay with the application's own entry, whichever way it was started (§17).
 - Every value is escaped by the rules of the Desktop Entry Specification, and every argument of `Exec` by its quoting rules; a value that cannot be written safely is an error (`DesktopEntryValueInvalid`), never dropped or trimmed.
 
 **The icon**, `$XDG_DATA_HOME/icons/hicolor/scalable/apps/tube-firefox.svg`, mode 0644: §21.5. It is written with the desktop entry, which is what names it: a launcher that is only in the bin folder has no icon.

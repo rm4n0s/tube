@@ -9,7 +9,6 @@ Icon=tube-code
 Categories=TextEditor;Development;IDE;
 Terminal=false
 StartupNotify=false
-StartupWMClass=code
 Actions=new-empty-window;
 X-Tube-Launcher=tube-code
 

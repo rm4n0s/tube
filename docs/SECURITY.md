@@ -151,9 +151,10 @@ What gtube does not promise, besides what Tube does not:
 
 - **The application's own entry stays in the menu**, beside `Firefox (Tube)`. Starting that one
   runs the application outside the VPN, as before.
-- **A desktop may group the window of the application under either entry.** gtube names the
-  window class of the application in its entry so that the desktop can tie the two together, but
-  the application's own entry claims the same windows.
+- **The panel does not tell the two apart.** The window of the application is the application's
+  own, with or without Tube, and the desktop shows it under the application's own icon: the
+  entry with Tube's logo claims no window. That an application runs through Tube is shown by
+  Tube's window and by its icon in the tray, not by the icon of the application's window.
 - **An entry runs the gtube that made it.** When gtube is moved or removed, its entries stop
   working until they are updated (`made by another gtube` in the window) or removed.
 - **Flatpak and Snap applications** get no entry.

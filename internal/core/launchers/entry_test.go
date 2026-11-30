@@ -51,23 +51,28 @@ func TestEntryGolden(t *testing.T) {
 	}
 }
 
-// The window class, by which the desktop ties the application's window to the entry.
-func TestEntryStartupWMClass(t *testing.T) {
+// The entry never names a window class: with the application's own class the desktop showed
+// the windows of the application that was started without Tube under the launcher's icon (the
+// user, 2026-11-30).
+func TestEntryClaimsNoWindowClass(t *testing.T) {
 	tests := []struct {
 		name string
 		app  deskapps.App
-		want string
 	}{
-		{"the application's own", deskapps.App{ID: "a.desktop", StartupWMClass: "Own", ProgramName: "prog"}, "Own"},
-		{"else the ID without .desktop", deskapps.App{ID: "org.example.App.desktop", ProgramName: "prog"}, "org.example.App"},
-		{"else the program's name", deskapps.App{ID: "prog", Kind: deskapps.KindProgram, ProgramName: "prog"}, "prog"},
+		{"an application with a class", deskapps.App{ID: "a.desktop", Kind: deskapps.KindDesktop, StartupWMClass: "Own", ProgramName: "prog"}},
+		{"an application without one", deskapps.App{ID: "org.example.App.desktop", Kind: deskapps.KindDesktop, ProgramName: "prog"}},
+		{"a program", deskapps.App{ID: "prog", Kind: deskapps.KindProgram, ProgramName: "prog"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			tt.app.Program = "/usr/bin/prog"
 			text := entryText(t, spec("tube-x", "X (Tube)"), tt.app, "/b/tube-x")
-			if !strings.Contains(text, "\nStartupWMClass="+tt.want+"\n") {
-				t.Errorf("the entry:\n%s", text)
+			back, err := desktopentry.Parse(strings.NewReader(text))
+			if err != nil {
+				t.Fatalf("the entry cannot be read back: %v\n%s", err, text)
+			}
+			if back.Main().Has("StartupWMClass") {
+				t.Errorf("the entry claims a window class:\n%s", text)
 			}
 		})
 	}
@@ -98,14 +103,14 @@ func TestEntryKeepsHostileTextAValue(t *testing.T) {
 		}
 		main := back.Main()
 		for key, want := range map[string]string{
-			"Name": text + " (Tube)", "GenericName": text, "Comment": text, "StartupWMClass": text, "Type": "Application",
+			"Name": text + " (Tube)", "GenericName": text, "Comment": text, "Type": "Application",
 			"Icon": "tube-evil", "Terminal": "false", deskapps.LauncherKey: "tube-evil",
 		} {
 			if got := main.String(key); got != want {
 				t.Errorf("%q: %s = %q, want %q", text, key, got, want)
 			}
 		}
-		if len(main.Keys()) != 12 {
+		if len(main.Keys()) != 11 {
 			t.Errorf("%q: the main group has %d keys:\n%s", text, len(main.Keys()), file)
 		}
 		if got := main.Strings("Keywords"); !reflect.DeepEqual(got, []string{text, "plain"}) {

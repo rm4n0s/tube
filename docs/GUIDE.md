@@ -634,6 +634,13 @@ state, and a click on it shows the window again. Its menu has `Show Tube`, `Disc
 `Stop firefox and quit`. On a desktop that shows no tray icons (GNOME without the AppIndicator
 extension), the window is minimized instead, and says so the first time.
 
+The window of the application itself is the application's own: the panel of the desktop shows it
+under the application's usual icon, the same as when you start it without Tube. The entry with
+Tube's logo is what you start it with; while it runs, Tube's window and the icon in the tray are
+what say that it is in the VPN. (An entry that an earlier gtube made claimed the application's
+windows, so the panel showed Tube's logo for the application without Tube too: press `Update`
+on it once.)
+
 While the window is away and the VPN drops, comes back, or refuses the login, a notification of
 the desktop says so. Until the VPN is connected again the application has no network.
 

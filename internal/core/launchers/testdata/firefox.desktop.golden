@@ -11,7 +11,6 @@ Categories=Network;WebBrowser;
 Keywords=web;browser;internet;
 Terminal=false
 StartupNotify=true
-StartupWMClass=firefox
 Actions=new-window;new-private-window;profile-manager-window;
 X-Tube-Launcher=tube-firefox
 

@@ -35,8 +35,9 @@ type Spec struct {
 // StartupNotify; Terminal is always false; MimeType and DBusActivatable are never copied. An
 // action of the application that runs the same program is copied with its Exec made the
 // launcher, the action's arguments and its field code. A program of PATH without an entry gets
-// Categories=Utility. StartupWMClass is the application's, else its ID without ".desktop", else
-// the name of its program. A value that cannot be written is an error of desktopentry
+// Categories=Utility. StartupWMClass is never written: the entry would claim the windows of the
+// application that was started without Tube too, and the desktop would show them under the
+// launcher's icon. A value that cannot be written is an error of desktopentry
 // (DesktopEntryValueInvalid), never dropped.
 func Entry(spec Spec, app deskapps.App, program string) (*desktopentry.Entry, error) {
 	if err := CheckName(spec.Name); err != nil {
@@ -52,13 +53,6 @@ func Entry(spec Spec, app deskapps.App, program string) (*desktopentry.Entry, er
 	categories := app.Categories
 	if app.Kind == deskapps.KindProgram && len(categories) == 0 {
 		categories = []string{"Utility"}
-	}
-	class := app.StartupWMClass
-	if class == "" && app.Kind == deskapps.KindDesktop {
-		class = strings.TrimSuffix(app.ID, ".desktop")
-	}
-	if class == "" {
-		class = app.ProgramName
 	}
 	var actions []deskapps.Action
 	var ids []string
@@ -88,7 +82,6 @@ func Entry(spec Spec, app deskapps.App, program string) (*desktopentry.Entry, er
 		steps = append(steps, func() error { return main.SetBool("StartupNotify", app.StartupNotify) })
 	}
 	steps = append(steps,
-		func() error { return main.Set("StartupWMClass", class) },
 		list(main, "Actions", ids),
 		func() error { return main.Set(deskapps.LauncherKey, spec.Name) },
 	)

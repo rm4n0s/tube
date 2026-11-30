@@ -7,5 +7,4 @@ Exec=/home/ada/.local/bin/tube-curl
 Icon=tube-curl
 Categories=Utility;
 Terminal=false
-StartupWMClass=curl
 X-Tube-Launcher=tube-curl

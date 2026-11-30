@@ -307,6 +307,21 @@ go build -o gtube ./cmd/gtube
 
 Expected: (2) the tray shows Firefox's icon with Tube's logo over its lower right corner, sharp at the size of your panel, not Tube's logo alone; its tooltip and menu are as before. (3) ping has no launcher, so its tray icon is Tube's logo.
 
+## Fix (2026-11-30): the panel showed Tube's icon for the application without Tube
+
+You saw the regular Firefox in the panel under the icon that gtube made (`I opened regular firefox and on the panel showed icon of firefox that created for tube`). The entries of gtube named the window class of the application; they no longer do. The tests check what gtube writes; only your panel shows what the desktop does with it. With a gtube of the branch `fix/launcher-claims-app-window`:
+
+```sh
+go build -o gtube ./cmd/gtube
+./gtube
+```
+
+1. Under `In the menu`, select each launcher in turn and press `Update`: the entries that are there still claim the windows until they are written again.
+2. Close every Firefox, then start the regular Firefox from the menu and look at its icon in the panel.
+3. Close it, start `Firefox (Tube)` from the menu, connect, and look at the panel again.
+
+Expected: (2) the regular Firefox shows under Firefox's own icon, without Tube's logo. (3) The window of Firefox shows under Firefox's own icon too (it is Firefox's window, SPEC §17); Tube's window and the icon in the tray have the icon with Tube's logo. If (2) still shows Tube's logo after `Update`, log out and in once (a desktop may keep the old entries in memory), and tell the session which desktop it is.
+
 ## Step 11.1: gtube installed with Soft
 
 With [Soft](https://github.com/rm4n0s/soft) installed:
